@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'dashboard.dart';
@@ -61,7 +61,8 @@ class _EventsPageState extends State<EventsPage> {
       key: const ValueKey('events-list'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
       children: [
-        AttendanceCard(event: state.events.first, state: state),
+        if (state.events.isNotEmpty)
+          AttendanceCard(event: state.events.first, state: state),
         const SizedBox(height: 12),
         AppCard(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 26),
@@ -84,7 +85,7 @@ class _EventsPageState extends State<EventsPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              eventSection(state.events[1]),
+              if (state.events.length > 1) eventSection(state.events[1]),
               for (final event in state.events.skip(2).take(2))
                 Padding(
                   padding: const EdgeInsets.only(top: 18),
@@ -92,36 +93,38 @@ class _EventsPageState extends State<EventsPage> {
                 ),
               const SizedBox(height: 18),
               // Keep the supplied campaign artwork intact; expose its copy to accessibility.
-              Semantics(
-                label: 'FEATURED EVENT. Leadership Summit 2026. Empowering leaders. Building communities. Be part of the biggest leadership event of the year! +80 points. Exclusive Badge.',
-                child: AspectRatio(
-                  aspectRatio: 352 / 277,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const ExcludeSemantics(
-                        child: UiArt('featured-event', fit: BoxFit.fill),
-                      ),
-                      Align(
-                        alignment: const Alignment(0, .91),
-                        child: FractionallySizedBox(
-                          widthFactor: .34,
-                          heightFactor: .15,
-                          child: TextButton(
-                            onPressed: () => toggleDetails(state.events.last),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.transparent,
-                              padding: EdgeInsets.zero,
+              if (state.events.isNotEmpty)
+                Semantics(
+                  label:
+                      'FEATURED EVENT. ${state.events.last.title}. ${state.events.last.description} +${state.events.last.points} points.',
+                  child: AspectRatio(
+                    aspectRatio: 352 / 277,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const ExcludeSemantics(
+                          child: UiArt('featured-event', fit: BoxFit.fill),
+                        ),
+                        Align(
+                          alignment: const Alignment(0, .91),
+                          child: FractionallySizedBox(
+                            widthFactor: .34,
+                            heightFactor: .15,
+                            child: TextButton(
+                              onPressed: () => toggleDetails(state.events.last),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.transparent,
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: const Text('Join Event'),
                             ),
-                            child: const Text('Join Event'),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              detailsFor(state.events.last),
+              if (state.events.isNotEmpty) detailsFor(state.events.last),
             ],
           ),
         ),
@@ -503,8 +506,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
               height: 1.15,
             ),
           ),
-          const Text(
-            '8:00 AM - 12:00 PM · Chapel',
+          Text(
+            '${event.time} · ${event.venue}',
             textAlign: TextAlign.right,
             style: TextStyle(fontSize: 13, color: muted),
           ),

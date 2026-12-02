@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_slu/main.dart';
 import 'package:flutter_application_slu/src/auth.dart';
@@ -6,7 +6,6 @@ import 'package:flutter_application_slu/src/model.dart';
 import 'package:flutter_application_slu/src/proposals.dart';
 import 'package:flutter_application_slu/src/profile.dart';
 import 'package:flutter_application_slu/src/shell.dart';
-import 'package:flutter_application_slu/src/style.dart';
 
 void main() {
   for (final width in [320.0, 360.0]) {
@@ -16,10 +15,18 @@ void main() {
       await tester.binding.setSurfaceSize(Size(width, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final state = AppState();
+      state.achievements.add(Achievement(
+        'Mentor Badge',
+        'Mentored new members.',
+        'Campus',
+        'Mentorship Award',
+        DateTime(2026, 3, 10),
+        status: 'Approved',
+        artwork: 'badge-mentor',
+      ));
       addTearDown(state.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          theme: appTheme,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: const TextScaler.linear(1.4)),
@@ -55,7 +62,6 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         MaterialApp(
-          theme: appTheme,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: const TextScaler.linear(1.4)),
@@ -150,6 +156,7 @@ void main() {
       expect(state.canPropose, isTrue);
       expect(state.president, isFalse);
       state.previewRole = 'President';
+      state.members.add(Member('Alice', 'Member', moderator: false));
       state.members.first.moderator = false;
       expect(state.president, isTrue);
       expect(state.canPropose, isFalse);
@@ -163,7 +170,6 @@ void main() {
     addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
         home: Scaffold(body: ProposalsPage(state: state)),
       ),
     );
@@ -177,7 +183,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(theme: appTheme, home: const AppShell()),
+      MaterialApp(home: const AppShell()),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'Dashboard');

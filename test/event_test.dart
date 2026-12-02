@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_slu/src/events.dart';
 import 'package:flutter_application_slu/src/model.dart';
-import 'package:flutter_application_slu/src/style.dart';
 
 void main() {
   testWidgets('Event registration is direct and reflected in the event', (
@@ -11,10 +10,43 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(412, 917));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = AppState();
+    state.events.addAll([
+      Event(
+        'Career Fair',
+        DateTime(2026, 3, 15),
+        '10:00 AM',
+        'Atrium',
+        50,
+        'Annual career fair for graduating students.',
+      ),
+      Event(
+        'Leadership Seminar',
+        DateTime(2026, 3, 18),
+        '8:00 AM',
+        'Main Hall',
+        100,
+        'Annual leadership training seminar.',
+      ),
+      Event(
+        'Community Outreach',
+        DateTime(2026, 3, 20),
+        '4:00 PM',
+        'Community Center',
+        150,
+        'Volunteer outreach program for local communities.',
+      ),
+      Event(
+        'Student Congress',
+        DateTime(2026, 3, 22),
+        '6:00 PM',
+        'Student Center',
+        75,
+        'Monthly student government meeting.',
+      ),
+    ]);
     addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
         home: Scaffold(body: EventsPage(state: state)),
       ),
     );
@@ -34,7 +66,7 @@ void main() {
     expect(details.hitTestable(), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Register now'), findsNothing);
     final nextEvent = find.byKey(
-      const ValueKey('event-section-Student Organization Fair'),
+      const ValueKey('event-section-Community Outreach'),
     );
     final originalGap =
         tester.getTopLeft(nextEvent).dy - tester.getTopLeft(details).dy;
@@ -85,10 +117,43 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = AppState();
+    state.events.addAll([
+      Event(
+        'Career Fair',
+        DateTime(2026, 3, 15),
+        '10:00 AM',
+        'Atrium',
+        50,
+        'Annual career fair for graduating students.',
+      ),
+      Event(
+        'Leadership Seminar',
+        DateTime(2026, 3, 18),
+        '8:00 AM',
+        'Main Hall',
+        100,
+        'Annual leadership training seminar.',
+      ),
+      Event(
+        'Community Outreach',
+        DateTime(2026, 3, 20),
+        '4:00 PM',
+        'Community Center',
+        150,
+        'Volunteer outreach program for local communities.',
+      ),
+      Event(
+        'Student Congress',
+        DateTime(2026, 3, 22),
+        '6:00 PM',
+        'Student Center',
+        75,
+        'Monthly student government meeting.',
+      ),
+    ]);
     addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: const TextScaler.linear(1.4)),
@@ -103,7 +168,7 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    for (final title in ['Leadership Seminar', 'Student Organization Fair']) {
+    for (final title in ['Leadership Seminar', 'Community Outreach']) {
       final details = find.byKey(ValueKey('details-$title'));
       await tester.scrollUntilVisible(
         details.hitTestable(),
@@ -126,7 +191,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.byKey(const ValueKey('inline-details-Student Organization Fair')),
+      find.byKey(const ValueKey('inline-details-Community Outreach')),
       findsOneWidget,
     );
   });
@@ -137,10 +202,17 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(412, 917));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = AppState();
+    state.events.add(Event(
+      'Leadership Seminar',
+      DateTime(2026, 3, 18),
+      '8:00 AM',
+      'Main Hall',
+      100,
+      'Annual leadership training seminar.',
+    ));
     addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
         home: Scaffold(
           body: SingleChildScrollView(
             child: AttendanceCard(event: state.events.first, state: state),

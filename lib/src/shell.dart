@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'api.dart';
 import 'auth.dart';
 import 'dashboard.dart';
 import 'events.dart';
@@ -20,6 +21,17 @@ class _AppShellState extends State<AppShell> {
   final state = AppState();
   int page = 0;
   @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await api.restoreSession();
+    if (!mounted) return;
+    await state.load();
+  }
+  @override
   void dispose() {
     state.dispose();
     super.dispose();
@@ -34,7 +46,7 @@ class _AppShellState extends State<AppShell> {
         Dashboard(state: state, go: go),
         EventsPage(state: state),
         OrganizationPage(state: state),
-        const LeaderboardsPage(),
+        LeaderboardsPage(state: state),
         ProposalsPage(state: state),
         ProfilePage(state: state),
         SettingsPage(state: state),
@@ -159,6 +171,8 @@ class _AppShellState extends State<AppShell> {
                       ),
                     );
                     if (leave == true && context.mounted) {
+                      await api.logout();
+                      if (!context.mounted) return;
                       Navigator.of(context).pushAndRemoveUntil(
                         MaterialPageRoute<void>(
                           builder: (_) => const AuthScreen(),

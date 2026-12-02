@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'model.dart';
@@ -30,10 +30,10 @@ class _OrganizationPageState extends State<OrganizationPage> {
               fit: BoxFit.cover,
             ),
             const SizedBox(height: 10),
-            const Avatar(name: 'FunTime', organization: true, size: 66),
+            Avatar(name: widget.state.profile?.organization ?? '', organization: true, size: 66),
             const SizedBox(height: 16),
-            const Text(
-              'Funtime',
+            Text(
+              widget.state.profile?.organization ?? '',
               style: TextStyle(
                 fontFamily: 'Roboto',
                 fontSize: 22,
@@ -41,8 +41,8 @@ class _OrganizationPageState extends State<OrganizationPage> {
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              '36 members   ·   Level 3   ·   1000 pts',
+            Text(
+              '${widget.state.remoteOrganizations.isNotEmpty ? widget.state.remoteOrganizations.first.memberCount : 0} members   ·   Level ${levelFromXp(widget.state.profile?.xp ?? 0)}   ·   ${widget.state.profile?.xp ?? 0} pts',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Roboto',
@@ -51,8 +51,10 @@ class _OrganizationPageState extends State<OrganizationPage> {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
-              '“JITS LANG SAKALAM”',
+            Text(
+              widget.state.profile?.organizationDescription != null && widget.state.profile!.organizationDescription!.isNotEmpty
+                  ? widget.state.profile!.organizationDescription!
+                  : '“JITS LANG SAKALAM”',
               style: TextStyle(
                 fontFamily: 'Roboto',
                 fontWeight: FontWeight.w700,
@@ -137,7 +139,7 @@ class _OrganizationPageState extends State<OrganizationPage> {
                 builder: (dialog) => AlertDialog(
                   title: Text(member.name),
                   content: Text(
-                    '${member.role}\nFuntime Organization${member.moderator ? '\nModerator' : ''}',
+                    '${member.role}\n${widget.state.profile?.organization ?? ''}${member.moderator ? '\nModerator' : ''}',
                   ),
                   actions: [
                     if (widget.state.president)

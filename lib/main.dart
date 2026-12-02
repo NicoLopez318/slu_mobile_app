@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'src/auth.dart';
 import 'src/style.dart';
+
 
 void main() => runApp(const MyApp());
 

@@ -1,188 +1,209 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'model.dart';
 import 'organization.dart';
 import 'proposals.dart';
 import 'style.dart';
 
-const badges = <(String, String, String)>[
-  ('Leadership Active', 'badge-leadership', 'May 10, 2026'),
-  ('Community Hero', 'badge-community', 'May 8, 2026'),
-  ('30-Day Streak', 'badge-streak', 'May 6, 2026'),
-  ('Top Participant', 'badge-participant', 'May 2, 2026'),
-  ('Team Player', 'badge-team', 'April 28, 2026'),
-  ('Mentor Badge', 'badge-mentor', 'Event 001'),
-];
-
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key, required this.state});
   final AppState state;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 14, 24, 30),
-    children: [
-      AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        state.name,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          height: 1.12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Bachelor of Science in\nInformation Technology\n4th Year\nFuntime Organization',
-                        style: TextStyle(
-                          color: muted,
-                          fontSize: 13,
-                          height: 1.7,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Avatar(name: state.name, size: 112),
-              ],
-            ),
-            const SizedBox(height: 18),
-            AppCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
+  Widget build(BuildContext context) {
+    final p = state.profile;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 30),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'My Stats',
-                          style: TextStyle(
-                            fontSize: 18,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p?.name ?? state.name,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            height: 1.12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'This month',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFCBCBD2),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${p?.course ?? ''}\n${p?.yearLevel ?? ''}\n${p?.organization ?? ''}',
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: 13,
+                            height: 1.7,
+                          ),
+                        ),
+                        if (p?.studentId != null && p!.studentId!.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Student ID: ${p.studentId}',
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
-                          Icon(Icons.arrow_drop_down, size: 14),
-                        ],
-                      ),
-                    ],
+                        if (p?.email != null && p!.email!.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              p.email!,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  const _StatsGrid(),
+                  const SizedBox(width: 8),
+                  Avatar(name: p?.name ?? state.name, size: 112),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 18),
+              AppCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    const Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'My Stats',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'This month',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFFCBCBD2),
+                              ),
+                            ),
+                            Icon(Icons.arrow_drop_down, size: 14),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _StatsGrid(xp: state.profile?.xp ?? 0),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 16),
-      AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionTitle(
-              'My Badges',
-              action: 'View All Badges',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('My Badges')),
-                    body: const SingleChildScrollView(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: BadgeGrid(),
+        const SizedBox(height: 16),
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionTitle(
+                'My Badges',
+                action: 'View All Badges',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('My Badges')),
+                      body: SingleChildScrollView(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: BadgeGrid(
+                            badges: _badgeList(state),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Badges you’ve earned through your participation',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-            const BadgeGrid(),
-          ],
-        ),
-      ),
-      const SizedBox(height: 22),
-      SectionTitle(
-        'My Achievements',
-        action: 'Achievement Archives',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => AchievementArchives(state: state),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      for (final achievement in state.achievements.where(
-        (a) => a.status == 'Approved',
-      ))
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: PostCard(
-            post: achievement.socialPost,
-            state: state,
-            profile: true,
-          ),
-        ),
-      FilledButton(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => AchievementEditor(state: state),
-          ),
-        ),
-        style: FilledButton.styleFrom(
-          backgroundColor: purple,
-          foregroundColor: Colors.white,
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                'Submit Achievement',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              const SizedBox(height: 8),
+              const Text(
+                'Badges you’ve earned through your participation',
+                style: TextStyle(color: muted, fontSize: 12),
               ),
-            ),
-            SizedBox(width: 12),
-            Icon(Icons.add, size: 26),
-          ],
+              const SizedBox(height: 16),
+              BadgeGrid(
+                badges: _badgeList(state),
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 22),
+        SectionTitle(
+          'My Achievements',
+          action: 'Achievement Archives',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => AchievementArchives(state: state),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final achievement in state.achievements.where(
+          (a) => a.status == 'Approved',
+        ))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: PostCard(
+              post: achievement.socialPost,
+              state: state,
+              profile: true,
+            ),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => AchievementEditor(state: state),
+            ),
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor: purple,
+            foregroundColor: Colors.white,
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  'Submit Achievement',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                ),
+              ),
+              SizedBox(width: 12),
+              Icon(Icons.add, size: 26),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid();
+  const _StatsGrid({required this.xp});
+  final int xp;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -193,57 +214,72 @@ class _StatsGrid extends StatelessWidget {
         spacing: 10,
         runSpacing: 10,
         children: [
-          for (final stat in [
-            ('3000', 'Total Points'),
-            ('2450', 'Participation EXP'),
-            ('550', 'Achievements EXP'),
-            ('3', 'Level'),
-            ('15', 'Badges Earned'),
-            ('Top 1', 'Top Leader Ranking'),
-          ])
-            Container(
-              width: width,
-              constraints: const BoxConstraints(minHeight: 82),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: stat.$1 == 'Top 1'
-                    ? const Color(0xFFE9A014)
-                    : const Color(0xFF131827),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    stat.$1,
-                    style: TextStyle(
-                      color: stat.$1 == 'Top 1' ? navy : Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    stat.$2,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: stat.$1 == 'Top 1' ? navy : muted,
-                    ),
-                  ),
-                ],
-              ),
+          (xp.toString(), 'Total Points'),
+          ('0', 'Participation EXP'),
+          ('0', 'Achievements EXP'),
+          ('3', 'Level'),
+          ('0', 'Badges Earned'),
+          ('-', 'Leaderboard Rank'),
+        ].mapIndexed((i, stat) {
+          final (value, label) = stat;
+          final isTop = i == 0;
+          return Container(
+            width: width,
+            constraints: const BoxConstraints(minHeight: 82),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isTop ? const Color(0xFFE9A014) : const Color(0xFF131827),
+              borderRadius: BorderRadius.circular(18),
             ),
-        ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: isTop ? navy : Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: isTop ? navy : muted,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
       );
     },
   );
 }
 
+extension _IndexedIterable<T> on Iterable<T> {
+  List<R> mapIndexed<R>(R Function(int, T) f) {
+    var i = 0;
+    return map((e) => f(i++, e)).toList();
+  }
+}
+
+List<(String, String, String)> _badgeList(AppState state) {
+  return state.achievements.map((a) {
+    final artwork = a.artwork ?? 'badge-default';
+    final date = dateLabel(a.date);
+    return (a.title, artwork, date);
+  }).toList();
+}
+
 class BadgeGrid extends StatelessWidget {
-  const BadgeGrid({super.key});
+  const BadgeGrid({super.key, required this.badges});
+  final List<(String, String, String)> badges;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Wrap(

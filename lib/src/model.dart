@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
+
 class Attachment {
   const Attachment({required this.name, required this.path});
   final String name, path;
@@ -46,6 +48,7 @@ class Post {
     this.kudos = 0,
     this.artwork,
     this.commentCount = 0,
+    this.comments = const [],
   });
   final String author, text;
   final bool organization;
@@ -54,7 +57,7 @@ class Post {
   final int commentCount;
   int kudos;
   bool liked = false;
-  final List<String> comments = [];
+  final List<String> comments;
 }
 
 class Event {
@@ -104,7 +107,7 @@ class Proposal {
     this.participants = '',
     this.date,
     this.status = 'Draft',
-    this.submitter = 'Franco Fernandez',
+    this.submitter = '',
   });
   String title, description, venue, participants, status, submitter;
   DateTime? date;
@@ -129,15 +132,16 @@ class Achievement {
     this.status = 'Under review',
     this.document,
     this.artwork,
+    this.author = '',
   });
-  final String title, description, venue, award;
+  final String title, description, venue, award, author;
   final DateTime date;
   final DateTime submitted = DateTime.now();
   final Attachment? document;
   final String? artwork;
   String status;
   late final Post socialPost = Post(
-    'Franco Fernandez',
+    author,
     description,
     artwork: artwork,
     kudos: 192,
@@ -146,155 +150,134 @@ class Achievement {
 }
 
 class AppState extends ChangeNotifier {
-  String name = 'Franco Fernandez';
+  String name = '';
   String previewRole = 'President';
   bool get president => previewRole == 'President';
   bool get canPropose =>
-      previewRole == 'Moderator' || (president && members.first.moderator);
-  final members = [
-    Member('Franco Fernandez', 'President', moderator: true),
-    Member('May Mayers', 'Vice President', moderator: true),
-    Member('Jojo Mojojo', 'Secretary', moderator: true),
-    Member('Bruno Krono', 'Auditor'),
-    Member('Brinson Bros', 'Treasurer'),
-    Member('Mayla Malala', 'PRO'),
-    Member('Jungtaek GongJu', '1st Year Representative'),
-    Member('Jungtaek GongJu', '2nd Year Representative'),
-    Member('Jungtaek GongJu', '3rd Year Representative'),
-    Member('Jungtaek GongJu', '4th Year Representative'),
-  ];
-  final posts = [
-    Post(
-      'Funtime',
-      referencePostCopy,
-      organization: true,
-      kudos: 192,
-      commentCount: 2,
-      artwork: 'organization-post-one',
-    ),
-    Post(
-      'Funtime',
-      referencePostCopy,
-      organization: true,
-      kudos: 192,
-      commentCount: 2,
-      artwork: 'organization-post-two',
-    ),
-  ];
-  final events = [
-    Event(
-      'University Clean Drive',
-      DateTime(2026, 3, 18),
-      '8:00 AM – 4:00 PM',
-      'Chapel',
-      50,
-      'Join your organization in keeping our campus clean. Capture your time-in and time-out photos and share a reflection.',
-      registered: true,
-    ),
-    Event(
-      'Leadership Seminar',
-      DateTime(2026, 5, 20),
-      '8:00 AM – 12:00 PM',
-      'Chapel',
-      50,
-      'Learn leadership skills and develop your leadership potential.',
-    ),
-    Event(
-      'Student Organization Fair',
-      DateTime(2026, 5, 22),
-      '1:00 PM – 4:00 PM',
-      'Forest',
-      30,
-      'Discover organizations and find your community.',
-    ),
-    Event(
-      'Community Outreach Program',
-      DateTime(2026, 5, 25),
-      '7:00 AM – 12:00 PM',
-      'Gym',
-      60,
-      'Give back to the community and make a positive impact.',
-      registered: true,
-    ),
-    Event(
-      'Leadership Summit 2026',
-      DateTime(2026, 5, 28),
-      '8:00 AM – 5:00 PM',
-      'University Hall',
-      80,
-      'Empowering leaders. Building communities. Join the biggest leadership event of the year!',
-    ),
-  ];
-  final proposals = [
-    Proposal(
-      title: 'Organization Recruitment',
-      submitter: 'Juju mujuju',
-      date: DateTime(2026, 5, 12),
-      status: 'Under review',
-    ),
-    Proposal(
-      title: 'Organization Recruitment',
-      submitter: 'Junas Muna',
-      date: DateTime(2026, 5, 12),
-      status: 'Approved',
-    ),
-    Proposal(
-      title: 'Organization Recruitment',
-      submitter: 'Lunas Bukas',
-      date: DateTime(2026, 5, 12),
-      status: 'Needs revision',
-    ),
-    Proposal(
-      title: 'Organization Recruitment',
-      submitter: 'Buras Bukas',
-      date: DateTime(2026, 5, 12),
-      status: 'Approved',
-    ),
-  ];
-  final achievements = [
-    Achievement(
-      'Achievement 001',
-      referencePostCopy,
-      'University Hall',
-      'Leadership Award',
-      DateTime(2026, 5, 18),
-    ),
-    Achievement(
-      'Achievement 002',
-      referencePostCopy,
-      'University Hall',
-      'Leadership Award',
-      DateTime(2026, 5, 18),
-      status: 'Approved',
-      artwork: 'achievement-one',
-    ),
-    Achievement(
-      'Achievement 003',
-      referencePostCopy,
-      'University Hall',
-      'Leadership Award',
-      DateTime(2026, 5, 18),
-      status: 'Needs revision',
-    ),
-    Achievement(
-      'Achievement 004',
-      referencePostCopy,
-      'University Hall',
-      'Leadership Award',
-      DateTime(2026, 5, 18),
-      status: 'Approved',
-      artwork: 'achievement-two',
-    ),
-    Achievement(
-      'Achievement 005',
-      referencePostCopy,
-      'University Hall',
-      'Leadership Award',
-      DateTime(2026, 5, 18),
-      status: 'Declined',
-    ),
-  ];
-  final notifications = [true, true, false, true];
+      previewRole == 'Moderator' ||
+      (president && members.isNotEmpty && members.first.moderator);
+  List<Member> members = [];
+  List<Post> posts = [];
+  List<Event> events = [];
+  List<Proposal> proposals = [];
+  List<Achievement> achievements = [];
+  List<bool> notifications = [];
+
+  /// Data fetched from the backend API.
+  UserProfile? profile;
+  List<MobileEvent> remoteEvents = const [];
+  List<MobileOrganization> remoteOrganizations = const [];
+  List<LeaderboardEntry> remoteLeaderboard = const [];
+  List<MobilePost> remotePosts = const [];
+  List<MobileMember> remoteMembers = const [];
+  List<MobileProposal> remoteProposals = const [];
+  List<MobileAnnouncement> remoteAnnouncements = const [];
+  List<MobileAchievement> remoteAchievements = const [];
+  bool loaded = false;
+  String? loadError;
+
+  Future<void> load() async {
+    if (loaded) return;
+    final profileResult = await api.profile();
+    if (!profileResult.ok) {
+      loadError = profileResult.error ?? 'Unable to load profile.';
+      loaded = true;
+      notifyListeners();
+      return;
+    }
+    profile = profileResult;
+    name = profileResult.name ?? name;
+    previewRole = profileResult.role ?? previewRole;
+
+    final eventsResult = await api.events();
+    if (eventsResult.ok) {
+      remoteEvents = eventsResult.events ?? const [];
+      events = remoteEvents.map((e) {
+        final date = e.startsAt;
+        final time = date != null
+            ? '${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'AM' : 'PM'}'
+            : '8:00 AM';
+        return Event(
+          e.title,
+          date ?? DateTime.now(),
+          time,
+          e.venue,
+          e.points,
+          e.description,
+        );
+      }).toList();
+    }
+
+    final orgsResult = await api.organizations();
+    if (orgsResult.ok) {
+      remoteOrganizations = orgsResult.organizations ?? const [];
+    }
+
+    final lbResult = await api.leaderboard();
+    if (lbResult.ok) {
+      remoteLeaderboard = lbResult.leaders ?? const [];
+    }
+
+    final postsResult = await api.posts();
+    if (postsResult.ok) {
+      remotePosts = postsResult.posts ?? const [];
+      posts = remotePosts.map((p) => Post(
+        p.author,
+        p.text,
+        organization: p.organization,
+        image: p.image != null ? Attachment(name: 'post-${p.id}', path: p.image!) : null,
+        kudos: p.kudos,
+        commentCount: p.commentCount,
+        artwork: p.createdAt != null ? 'post-${p.id}' : null,
+        comments: p.comments,
+      )).toList();
+    }
+
+    final membersResult = await api.members();
+    if (membersResult.ok) {
+      remoteMembers = membersResult.members ?? const [];
+      members = remoteMembers.map((m) => Member(m.name, m.role, moderator: m.moderator)).toList();
+    }
+
+    final proposalsResult = await api.proposals();
+    if (proposalsResult.ok) {
+      remoteProposals = proposalsResult.proposals ?? const [];
+      proposals = remoteProposals.map((p) => Proposal(
+        title: p.title,
+        description: p.description,
+        venue: p.venue,
+        participants: p.participants,
+        date: p.date,
+        status: p.status,
+        submitter: p.submitter,
+      )).toList();
+    }
+
+    final announcementsResult = await api.announcements();
+    if (announcementsResult.ok) {
+      remoteAnnouncements = announcementsResult.announcements ?? const [];
+      notifications = List.filled(remoteAnnouncements.length, true);
+    }
+
+    final achievementsResult = await api.achievements();
+    if (achievementsResult.ok) {
+      remoteAchievements = achievementsResult.achievements ?? const [];
+      achievements = remoteAchievements.map((a) => Achievement(
+        a.title,
+        a.description,
+        a.venue,
+        a.award,
+        a.date ?? DateTime.now(),
+        status: a.status,
+        artwork: a.status == 'Approved' ? 'achievement-${a.id}' : null,
+        author: profile?.name ?? name,
+      )).toList();
+    }
+
+    loaded = true;
+    notifyListeners();
+  }
+
   void update() => notifyListeners();
 }
 
@@ -302,3 +285,10 @@ String dateLabel(DateTime value) =>
     '${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][value.month - 1]} ${value.day}, ${value.year}';
 String clockLabel(DateTime value) =>
     '${value.hour % 12 == 0 ? 12 : value.hour % 12}:${value.minute.toString().padLeft(2, '0')} ${value.hour < 12 ? 'AM' : 'PM'}';
+
+int levelFromXp(int xp) {
+  if (xp >= 4000) return 4;
+  if (xp >= 2500) return 3;
+  if (xp >= 1000) return 2;
+  return 1;
+}

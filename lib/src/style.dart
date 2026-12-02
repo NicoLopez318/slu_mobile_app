@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const navy = Color(0xFF0B101F);
 const panel = Color(0xFF070E1E);
@@ -303,7 +303,7 @@ class AppCard extends StatelessWidget {
 class Avatar extends StatelessWidget {
   const Avatar({
     super.key,
-    this.name = 'Franco Fernandez',
+    this.name = '',
     this.size = 44,
     this.organization = false,
   });

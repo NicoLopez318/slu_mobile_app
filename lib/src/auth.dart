@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api.dart';
 import 'shell.dart';
 import 'style.dart';
 
@@ -18,7 +20,41 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _signup = false,
       _hidden = true,
       _confirmHidden = true,
-      _remember = false;
+      _remember = false,
+      _busy = false;
+  String? _error;
+  SharedPreferences? _prefs;
+
+  static const _rememberKey = 'remember_me';
+  static const _rememberedEmailKey = 'remembered_email';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberMe();
+  }
+
+  Future<void> _loadRememberMe() async {
+    _prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _remember = _prefs?.getBool(_rememberKey) ?? false;
+      final saved = _prefs?.getString(_rememberedEmailKey);
+      if (saved != null && saved.isNotEmpty) {
+        _email.text = saved;
+      }
+    });
+  }
+
+  Future<void> _saveRememberMe() async {
+    if (_prefs == null) return;
+    await _prefs?.setBool(_rememberKey, _remember);
+    if (_remember) {
+      await _prefs?.setString(_rememberedEmailKey, _email.text.trim());
+    } else {
+      await _prefs?.remove(_rememberedEmailKey);
+    }
+  }
 
   @override
   void dispose() {
@@ -35,48 +71,263 @@ class _AuthScreenState extends State<AuthScreen> {
     _confirm.clear();
     _hidden = true;
     _confirmHidden = true;
+    _error = null;
   });
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    // Prototype navigation only. Credentials are never stored or transmitted.
+
+    // Create a new account via the API.
+    if (_signup) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+
+      final result = await api.register(
+        email: _email.text.trim(),
+        username: _username.text.trim(),
+        password: _password.text,
+      );
+
+      if (!mounted) return;
+      setState(() => _busy = false);
+
+      if (result.signedIn || result.challengeRequired) {
+        await _saveRememberMe();
+        if (result.challengeRequired) {
+          await _verifyChallenge();
+        } else {
+          _openApp();
+        }
+        return;
+      }
+
+      setState(() {
+        _error = result.error ?? 'Unable to create account. Please try again.';
+      });
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    final result = await api.login(
+      login: _email.text.trim(),
+      password: _password.text,
+      remember: _remember,
+    );
+
+    if (!mounted) return;
+
+    if (result.challengeRequired) {
+      setState(() => _busy = false);
+      await _verifyChallenge();
+      return;
+    }
+
+    if (result.signedIn) {
+      await _saveRememberMe();
+      _openApp();
+      return;
+    }
+
+    setState(() {
+      _busy = false;
+      _error = result.error ?? 'Unable to sign in. Please try again.';
+    });
+  }
+
+  void _openApp() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const AppShell()),
     );
   }
 
+  Future<void> _verifyChallenge() async {
+    final code = TextEditingController();
+    final form = GlobalKey<FormState>();
+    String? dialogError;
+    bool sending = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Two-factor authentication'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Enter the 6-digit sign-in code sent to your email.',
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: code,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: 'Code'),
+                  validator: (value) {
+                    if ((value ?? '').trim().length != 6) {
+                      return 'Enter the 6-digit code';
+                    }
+                    return null;
+                  },
+                ),
+                if (dialogError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      dialogError!,
+                      style: const TextStyle(color: Color(0xFFFF6A6A)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      if (!form.currentState!.validate()) return;
+                      setDialogState(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      final result = await api.challenge(code.text.trim());
+                      if (!dialogContext.mounted) return;
+                      if (result.signedIn) {
+                        Navigator.pop(dialogContext);
+                        _openApp();
+                      } else {
+                        setDialogState(() {
+                          sending = false;
+                          dialogError =
+                              result.error ?? 'Incorrect or expired code.';
+                        });
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Verify'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    code.dispose();
+  }
+
   Future<void> _forgotPassword() async {
     final email = TextEditingController(text: _email.text);
     final form = GlobalKey<FormState>();
+    String? dialogError;
+    bool sending = false;
+    bool sent = false;
+
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Forgot password'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Password reset will be available when your account service is connected.',
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email'),
-                validator: _validateEmail,
-              ),
-            ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Forgot password'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!sent) ...[
+                  const Text(
+                    'A reset link will be sent to your email address.',
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    autofocus: true,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                    validator: _validateEmail,
+                  ),
+                ] else ...[
+                  const Text(
+                    'If an account exists for this email, a password reset link has been sent.',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+                if (dialogError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      dialogError!,
+                      style: const TextStyle(color: Color(0xFFFF6A6A)),
+                    ),
+                  ),
+              ],
+            ),
           ),
+          actions: [
+            if (!sent)
+              TextButton(
+                onPressed: sending ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Close'),
+              ),
+            if (sent)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Done'),
+              ),
+            if (!sent)
+              FilledButton(
+                onPressed: sending
+                    ? null
+                    : () async {
+                        if (!form.currentState!.validate()) return;
+                        setDialogState(() {
+                          sending = true;
+                          dialogError = null;
+                        });
+                        final result = await api.forgotPassword(
+                          email: email.text.trim(),
+                        );
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() => sending = false);
+                        if (result.ok) {
+                          setDialogState(() => sent = true);
+                        } else {
+                          setDialogState(() {
+                            dialogError =
+                                result.error ?? 'Unable to send reset link.';
+                          });
+                        }
+                      },
+                child: sending
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Send'),
+              ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
     // Wait until the dialog route finishes disposing its fields.
@@ -318,8 +569,21 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 41),
                           ],
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Roboto',
+                                  color: Color(0xFFFF6A6A),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
                           FilledButton(
-                            onPressed: _submit,
+                            onPressed: _busy ? null : _submit,
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(48, 48),
                               textStyle: const TextStyle(
@@ -328,7 +592,15 @@ class _AuthScreenState extends State<AuthScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            child: Text(_signup ? 'Create Account' : 'Log in'),
+                            child: _busy
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(_signup ? 'Create Account' : 'Log in'),
                           ),
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 6.5),

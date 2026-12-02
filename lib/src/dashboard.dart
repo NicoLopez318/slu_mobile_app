@@ -1,7 +1,28 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'model.dart';
 import 'style.dart';
+
+int _levelFromXp(int xp) {
+  if (xp >= 4000) return 4;
+  if (xp >= 2500) return 3;
+  if (xp >= 1000) return 2;
+  return 1;
+}
+
+double _progressFromXp(int xp) {
+  if (xp >= 4000) return 1.0;
+  if (xp >= 2500) return (xp - 2500) / 1500;
+  if (xp >= 1000) return (xp - 1000) / 1500;
+  return xp / 1000;
+}
+
+String _levelNameFromXp(int xp) {
+  if (xp >= 4000) return 'Elite Leader';
+  if (xp >= 2500) return 'Inspiring Leader';
+  if (xp >= 1000) return 'Active Leader';
+  return 'Leader';
+}
 
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key, required this.state, required this.go});
@@ -13,10 +34,35 @@ class Dashboard extends StatefulWidget {
 
 class _DashboardState extends State<Dashboard> {
   String filter = 'All';
+
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
     children: [
+      if (widget.state.loadError != null)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF4A1A1A),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xFFFF8A8A), size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.state.loadError!,
+                  style: const TextStyle(
+                    color: Color(0xFFFF8A8A),
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.only(bottom: 11),
         child: Row(
@@ -40,24 +86,28 @@ class _DashboardState extends State<Dashboard> {
               ),
             ),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Funtime Organization',
+                    widget.state.profile?.organization ?? '',
                     textAlign: TextAlign.right,
                     style: TextStyle(fontSize: 12),
                   ),
                   Text(
-                    'President',
+                    widget.state.previewRole,
                     style: TextStyle(color: muted, fontSize: 10),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 18),
-            const Avatar(name: 'FunTime', organization: true, size: 35),
+            Avatar(
+              name: widget.state.profile?.organization ?? 'FunTime',
+              organization: true,
+              size: 35,
+            ),
           ],
         ),
       ),
@@ -70,16 +120,30 @@ class _DashboardState extends State<Dashboard> {
               spacing: 12,
               runSpacing: 12,
               children: [
-                for (final metric in const [
-                  ('star', '650', 'Total EXP'),
-                  ('level-three', 'Level 3', 'Inspiring Leader'),
-                  ('earned-badge', '2', 'Badges Earned'),
-                  ('organization-badge', '4,200 pts', 'Organization pts'),
-                ])
-                  SizedBox(
-                    width: width,
-                    child: _Metric(metric.$1, metric.$2, metric.$3),
+                SizedBox(
+                  width: width,
+                  child: _Metric('star', '${widget.state.profile?.xp ?? 0}', 'Total EXP'),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _Metric(
+                    'level-three',
+                    'Level ${_levelFromXp(widget.state.profile?.xp ?? 0)}',
+                    'Inspiring Leader',
                   ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _Metric('earned-badge', '0', 'Badges Earned'),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _Metric(
+                    'organization-badge',
+                    '${widget.state.profile?.xp ?? 0} pts',
+                    'Organization pts',
+                  ),
+                ),
               ],
             );
           },
@@ -114,9 +178,8 @@ class _DashboardState extends State<Dashboard> {
             Row(
               children: [
                 for (final stat in [
-                  ('12', 'Events Joined'),
-                  ('85%', 'Participation rate'),
-                  ('650', 'EXP Earned'),
+                  ('${widget.state.remoteEvents.length}', 'Events Joined'),
+                  ('${widget.state.profile?.xp ?? 0}', 'EXP Earned'),
                 ])
                   Expanded(
                     child: Container(
@@ -220,25 +283,18 @@ class _DashboardState extends State<Dashboard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                const _Podium(
-                  'Juan Dela Cruz',
-                  '530 EXP',
-                  'podium-second',
-                  81,
-                  100,
-                ),
-                _Podium(
-                  widget.state.name,
-                  filter == 'Participation'
-                      ? '490 EXP'
-                      : filter == 'Achievements'
-                      ? '160 EXP'
-                      : '650 EXP',
-                  'podium-first',
-                  96,
-                  129,
-                ),
-                const _Podium('Handy Mandy', '490 EXP', 'podium-third', 60, 84),
+                for (final entry in widget.state.remoteLeaderboard.take(3))
+                  _Podium(
+                    entry.name,
+                    '${entry.xp} EXP',
+                    entry.rank == 1
+                        ? 'podium-first'
+                        : entry.rank == 2
+                        ? 'podium-second'
+                        : 'podium-third',
+                    entry.rank == 1 ? 96 : entry.rank == 2 ? 81 : 60,
+                    entry.rank == 1 ? 129 : entry.rank == 2 ? 100 : 84,
+                  ),
               ],
             ),
             const SizedBox(height: 9),
@@ -279,60 +335,36 @@ class _DashboardState extends State<Dashboard> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var i = 0; i < 5; i++)
+                  for (final org in widget.state.remoteOrganizations.take(5))
                     SizedBox(
                       width: 112,
                       child: Column(
                         children: [
                           UiArt(
-                            [
-                              'org-one',
-                              'org-two',
-                              'org-three',
-                              'org-four',
-                              'org-five',
-                            ][i],
+                            org.name.toLowerCase().contains('funtime')
+                                ? 'org-one'
+                                : org.name.toLowerCase().contains('community')
+                                ? 'org-two'
+                                : org.name.toLowerCase().contains('scholar')
+                                ? 'org-three'
+                                : org.name.toLowerCase().contains('outreach')
+                                ? 'org-four'
+                                : 'org-five',
                             width: 39,
                             height: 40,
                           ),
                           const SizedBox(height: 9),
                           Text(
-                            '${i + 1}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              height: 1.1,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            [
-                              'FunTime',
-                              'Community Leaders',
-                              'Scholar Circle',
-                              'Outreach Volunteers',
-                              'BSIT Achievers',
-                            ][i],
+                            org.name,
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontSize: 12),
                           ),
                           Text(
-                            [
-                              '4,200 pts',
-                              '3,890 pts',
-                              '3,500 pts',
-                              '2,870 pts',
-                              '2,450 pts',
-                            ][i],
+                            '${org.memberCount} pts',
                             style: const TextStyle(fontSize: 12, color: muted),
                           ),
                           Text(
-                            [
-                              'Level 4',
-                              'Level 3',
-                              'Level 3',
-                              'Level 2',
-                              'Level 2',
-                            ][i],
+                            'Level ${_levelFromXp(org.memberCount)}',
                             style: const TextStyle(fontSize: 12, color: muted),
                           ),
                         ],
@@ -472,7 +504,7 @@ class CalendarCard extends StatefulWidget {
 }
 
 class _CalendarCardState extends State<CalendarCard> {
-  DateTime month = DateTime(2026, 5);
+  DateTime month = DateTime(2026, 11);
   @override
   Widget build(BuildContext context) {
     final referenceMonth = month.year == 2026 && month.month == 5;
@@ -595,12 +627,14 @@ class _CalendarCardState extends State<CalendarCard> {
                               event.date.day == day,
                         )
                         .toList();
-                    final eventName = day == 20
-                        ? 'Leadership Seminar'
-                        : day == 22
-                        ? 'Student Fair'
-                        : day == 25
-                        ? 'Community Outreach'
+                    final eventName = events.isNotEmpty ? events.first.title : null;
+                    final monthEvents = widget.state.events
+                        .where((e) =>
+                            e.date.year == month.year &&
+                            e.date.month == month.month)
+                        .toList();
+                    final selectedDay = referenceMonth && monthEvents.isNotEmpty
+                        ? monthEvents.first.date.day
                         : null;
                     return InkWell(
                       onTap: () => showDialog<void>(
@@ -632,7 +666,7 @@ class _CalendarCardState extends State<CalendarCard> {
                           width: 30,
                           constraints: const BoxConstraints(minHeight: 24),
                           decoration: BoxDecoration(
-                            color: referenceMonth && day == 2
+                            color: referenceMonth && day == selectedDay
                                 ? orange
                                 : referenceMonth && eventName != null
                                 ? const Color(0xFF5F2A15)
@@ -682,7 +716,8 @@ class _CalendarCardState extends State<CalendarCard> {
 }
 
 class LeaderboardsPage extends StatefulWidget {
-  const LeaderboardsPage({super.key});
+  const LeaderboardsPage({super.key, required this.state});
+  final AppState state;
   @override
   State<LeaderboardsPage> createState() => _LeaderboardsPageState();
 }
@@ -690,6 +725,7 @@ class LeaderboardsPage extends StatefulWidget {
 class _LeaderboardsPageState extends State<LeaderboardsPage> {
   bool organizations = false;
   String filter = 'Overall';
+  AppState get state => widget.state;
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -763,27 +799,29 @@ class _LeaderboardsPageState extends State<LeaderboardsPage> {
               ],
             ),
             const SizedBox(height: 16),
-            for (var i = 0; i < (organizations ? 5 : 8); i++) ...[
-              _RankingRow(
-                rank: i + 1,
-                organization: organizations,
-                name: organizations
-                    ? [
-                        'FunTime',
-                        'Community Leaders',
-                        'Scholar Circle',
-                        'Outreach Volunteers',
-                        'BSIT Achievers',
-                      ][i]
-                    : 'Franco Fernandez',
-                points: filter == 'Overall'
-                    ? '3,000 points'
-                    : filter == 'Participation'
-                    ? '2,450 points'
-                    : '550 points',
-              ),
-              if (i < (organizations ? 4 : 7)) const SizedBox(height: 8),
-            ],
+            if (organizations)
+              for (final org in widget.state.remoteOrganizations.take(5)) ...[
+                _RankingRow(
+                  rank: widget.state.remoteOrganizations.indexOf(org) + 1,
+                  organization: true,
+                  name: org.name,
+                  points: '${org.memberCount.toString()} points',
+                  level: _levelFromXp(org.memberCount),
+                ),
+                if (widget.state.remoteOrganizations.indexOf(org) < 4)
+                  const SizedBox(height: 8),
+              ]
+            else
+              for (final entry in widget.state.remoteLeaderboard.take(8)) ...[
+                _RankingRow(
+                  rank: entry.rank,
+                  organization: false,
+                  name: entry.name,
+                  points: '${entry.xp.toString()} points',
+                  level: _levelFromXp(entry.xp),
+                ),
+                if (entry.rank < 8) const SizedBox(height: 8),
+              ],
           ],
         ),
       ),
@@ -843,24 +881,24 @@ class _LeaderboardsPageState extends State<LeaderboardsPage> {
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),
-            const LinearProgressIndicator(
-              value: .67,
+            LinearProgressIndicator(
+              value: _progressFromXp(state.profile?.xp ?? 0),
               color: orange,
               backgroundColor: border,
               borderRadius: BorderRadius.all(Radius.circular(8)),
               minHeight: 8,
             ),
             const SizedBox(height: 16),
-            const Row(
+            Row(
               children: [
-                LevelEmblem(level: 3),
+                LevelEmblem(level: _levelFromXp(state.profile?.xp ?? 0)),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Inspiring Leader',
+                        _levelNameFromXp(state.profile?.xp ?? 0),
                         style: TextStyle(
                           fontSize: 15,
                           height: 1.4,
@@ -869,7 +907,7 @@ class _LeaderboardsPageState extends State<LeaderboardsPage> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Level 3',
+                        'Level ${_levelFromXp(state.profile?.xp ?? 0)}',
                         style: TextStyle(fontSize: 12, color: muted),
                       ),
                     ],
@@ -914,10 +952,12 @@ class _RankingRow extends StatelessWidget {
     required this.organization,
     required this.name,
     required this.points,
+    this.level,
   });
   final int rank;
   final bool organization;
   final String name, points;
+  final int? level;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
@@ -966,7 +1006,9 @@ class _RankingRow extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                organization ? 'Organization · Level 3' : 'Funtime · Level 3',
+                organization
+                    ? 'Organization · Level ${level ?? 0}'
+                    : 'Level ${level ?? 0}',
                 style: const TextStyle(fontSize: 12, height: 1.4, color: muted),
               ),
               const SizedBox(height: 6),
