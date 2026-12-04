@@ -75,15 +75,17 @@ class ApiClient {
   bool get hasSession => _cookies.isNotEmpty;
 
   /// Loads the CSRF token and session cookie if they are not present yet.
+  /// Always refreshes to avoid CSRF token mismatch after session regeneration.
   Future<void> _primeCsrf() async {
-    if (_csrf != null && _cookies.isNotEmpty) return;
     final response = await _client
         .get(
           Uri.parse('$apiBaseUrl/mobile/cvu/session'),
-          headers: const <String, String>{'Accept': 'application/json'},
+          headers: _headers(),
         )
         .timeout(_timeout);
-    _storeCookies(response);
+    if (_cookies.isEmpty) {
+      _storeCookies(response);
+    }
     final body = _decode(response);
     final csrf = body?['csrf'];
     if (csrf is String && csrf.isNotEmpty) _csrf = csrf;
@@ -402,11 +404,53 @@ class ApiClient {
     }
   }
 
+  /// Resends the email verification link.
+  Future<AuthResult> resendVerification() async {
+    try {
+      await _primeCsrf();
+      final response = await _client
+          .post(
+            Uri.parse('$apiBaseUrl/mobile/cvu/resend-verification'),
+            headers: _headers(),
+          )
+          .timeout(_timeout);
+      _storeCookies(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return const AuthResult.ok();
+      }
+      final body = _decode(response);
+      return AuthResult.failure(body?['message'] ?? 'Unable to resend verification email.');
+    } catch (error) {
+      return AuthResult.failure(_networkMessage(error));
+    }
+  }
+
   String _networkMessage(Object error) {
     final detail = error.toString();
     return 'Could not reach the server at $apiBaseUrl. '
         'Check the device connection and that the app has the INTERNET '
         'permission, then try again.\n\nDetails: $detail';
+  }
+
+  Future<String?> createPost(String body) async {
+    try {
+      await _primeCsrf();
+      final response = await _client
+          .post(
+            Uri.parse('$apiBaseUrl/mobile/cvu/posts'),
+            headers: _jsonHeaders(),
+            body: jsonEncode(<String, dynamic>{'body': body}),
+          )
+          .timeout(_timeout);
+      _storeCookies(response);
+      final responseBody = _decode(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return null; // success
+      }
+      return responseBody?['message']?.toString() ?? 'HTTP ${response.statusCode}';
+    } catch (error) {
+      return error.toString();
+    }
   }
 
   /// Invalidates the server session and clears the local cookie/CSRF state.

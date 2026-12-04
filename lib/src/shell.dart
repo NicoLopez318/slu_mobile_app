@@ -30,6 +30,7 @@ class _AppShellState extends State<AppShell> {
     await api.restoreSession();
     if (!mounted) return;
     await state.load();
+    if (!mounted) return;
   }
   @override
   void dispose() {
@@ -39,10 +40,11 @@ class _AppShellState extends State<AppShell> {
 
   void go(int index) => setState(() => page = index);
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: state,
-    builder: (context, _) {
-      final pages = <Widget>[
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final pages = <Widget>[
         Dashboard(state: state, go: go),
         EventsPage(state: state),
         OrganizationPage(state: state),
@@ -71,32 +73,32 @@ class _AppShellState extends State<AppShell> {
       ];
       return Scaffold(
         appBar: AppBar(
-          toolbarHeight: 61,
-          titleSpacing: 12,
-          backgroundColor: const Color(0xFF070D19),
-          surfaceTintColor: Colors.transparent,
-          automaticallyImplyLeading: false,
-          title: const Row(
-            children: [
-              UiArt('school-logo', width: 40, height: 53),
-              SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'Student Leadership',
-                  maxLines: 2,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                toolbarHeight: 61,
+                titleSpacing: 12,
+                backgroundColor: const Color(0xFF070D19),
+                surfaceTintColor: Colors.transparent,
+                automaticallyImplyLeading: false,
+                title: const Row(
+                  children: [
+                    UiArt('school-logo', width: 40, height: 53),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Student Leadership',
+                        maxLines: 2,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1),
-          ),
-          actions: [
-            Builder(
-              builder: (context) => IconButton(
-                tooltip: 'Open navigation',
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1),
+                ),
+                actions: [
+                  Builder(
+                    builder: (context) => IconButton(
+                      tooltip: 'Open navigation',
                 icon: const Icon(Icons.menu, size: 23),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
@@ -188,14 +190,15 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: pages[page],
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: pages[page],
+              ),
             ),
           ),
-        ),
       );
     },
   );
+}
 }

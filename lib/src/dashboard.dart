@@ -90,11 +90,17 @@ class _DashboardState extends State<Dashboard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    widget.state.profile?.organization ?? '',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 12),
-                  ),
+                  if ((widget.state.profile?.organization ?? '').isEmpty)
+                    TextButton(
+                      onPressed: () => widget.go(2),
+                      child: const Text('Join'),
+                    )
+                  else
+                    Text(
+                      widget.state.profile?.organization ?? '',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 12),
+                    ),
                   Text(
                     widget.state.previewRole,
                     style: TextStyle(color: muted, fontSize: 10),
@@ -111,116 +117,137 @@ class _DashboardState extends State<Dashboard> {
           ],
         ),
       ),
-      AppCard(
-        padding: const EdgeInsets.all(12),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = (constraints.maxWidth - 12) / 2;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                SizedBox(
-                  width: width,
-                  child: _Metric('star', '${widget.state.profile?.xp ?? 0}', 'Total EXP'),
-                ),
-                SizedBox(
-                  width: width,
-                  child: _Metric(
-                    'level-three',
-                    'Level ${_levelFromXp(widget.state.profile?.xp ?? 0)}',
-                    'Inspiring Leader',
+      if ((widget.state.profile?.organization ?? '').isNotEmpty) ...[
+        AppCard(
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = (constraints.maxWidth - 12) / 2;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  SizedBox(
+                    width: width,
+                    child: _Metric('star', '${widget.state.profile?.xp ?? 0}', 'Total EXP'),
                   ),
-                ),
-                SizedBox(
-                  width: width,
-                  child: _Metric('earned-badge', '0', 'Badges Earned'),
-                ),
-                SizedBox(
-                  width: width,
-                  child: _Metric(
-                    'organization-badge',
-                    '${widget.state.profile?.xp ?? 0} pts',
-                    'Organization pts',
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-      const SizedBox(height: 16),
-      AppCard(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
-        child: Column(
-          children: [
-            const Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Org Participation',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'This month',
-                      style: TextStyle(fontSize: 12, color: Color(0xFFCBCBD2)),
+                  SizedBox(
+                    width: width,
+                    child: _Metric(
+                      'level-three',
+                      'Level ${_levelFromXp(widget.state.profile?.xp ?? 0)}',
+                      'Inspiring Leader',
                     ),
-                    Icon(Icons.arrow_drop_down, size: 14),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                for (final stat in [
-                  ('${widget.state.remoteEvents.length}', 'Events Joined'),
-                  ('${widget.state.profile?.xp ?? 0}', 'EXP Earned'),
-                ])
+                  ),
+                  SizedBox(
+                    width: width,
+                    child: _Metric('earned-badge', '0', 'Badges Earned'),
+                  ),
+                  SizedBox(
+                    width: width,
+                    child: _Metric(
+                      'organization-badge',
+                      '${widget.state.profile?.xp ?? 0} pts',
+                      'Organization pts',
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
+          child: Column(
+            children: [
+              const Row(
+                children: [
                   Expanded(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF121722),
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            stat.$1,
-                            style: const TextStyle(
-                              fontSize: 25,
-                              height: 1.1,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            stat.$2,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFB2B2BE),
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: Text(
+                      'Org Participation',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                     ),
                   ),
-              ],
-            ),
-          ],
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'This month',
+                        style: TextStyle(fontSize: 12, color: Color(0xFFCBCBD2)),
+                      ),
+                      Icon(Icons.arrow_drop_down, size: 14),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  for (final stat in [
+                    ('${widget.state.remoteEvents.length}', 'Events Joined'),
+                    ('${widget.state.profile?.xp ?? 0}', 'EXP Earned'),
+                  ])
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF121722),
+                          borderRadius: BorderRadius.circular(26),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              stat.$1,
+                              style: const TextStyle(
+                                fontSize: 25,
+                                height: 1.1,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              stat.$2,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFFB2B2BE),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 15),
-      CalendarCard(state: widget.state, onView: () => widget.go(1)),
-      const SizedBox(height: 8),
-      AppCard(
-        padding: const EdgeInsets.fromLTRB(3, 17, 3, 12),
+        const SizedBox(height: 15),
+        CalendarCard(state: widget.state, onView: () => widget.go(1)),
+        const SizedBox(height: 8),
+      ],
+      if ((widget.state.profile?.organization ?? '').isEmpty) ...[
+        const SizedBox(height: 40),
+        Center(
+          child: Column(
+            children: [
+              const Text(
+                "You haven't joined any organization yet.",
+                style: TextStyle(fontSize: 14, color: muted),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: () => widget.go(2),
+                child: const Text('Join'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 40),
+      ] else ...[
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(3, 17, 3, 12),
         child: Column(
           children: [
             Padding(
@@ -377,6 +404,7 @@ class _DashboardState extends State<Dashboard> {
         ),
       ),
       const SizedBox(height: 9),
+      ],
       const AppCard(
         padding: EdgeInsets.fromLTRB(14, 14, 12, 0),
         child: Row(

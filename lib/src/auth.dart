@@ -99,6 +99,12 @@ class _AuthScreenState extends State<AuthScreen> {
         await _saveRememberMe();
         if (result.challengeRequired) {
           await _verifyChallenge();
+        } else if (!result.emailVerified) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => const EmailVerifyScreen(),
+            ),
+          );
         } else {
           _openApp();
         }
@@ -132,7 +138,15 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (result.signedIn) {
       await _saveRememberMe();
-      _openApp();
+      if (!result.emailVerified) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const EmailVerifyScreen(),
+          ),
+        );
+      } else {
+        _openApp();
+      }
       return;
     }
 
@@ -211,7 +225,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       if (!dialogContext.mounted) return;
                       if (result.signedIn) {
                         Navigator.pop(dialogContext);
-                        _openApp();
+                        if (!result.emailVerified) {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const EmailVerifyScreen(),
+                            ),
+                          );
+                        } else {
+                          _openApp();
+                        }
                       } else {
                         setDialogState(() {
                           sending = false;
@@ -730,4 +752,166 @@ class _AuthBackground extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class EmailVerifyScreen extends StatefulWidget {
+  const EmailVerifyScreen({super.key});
+  @override
+  State<EmailVerifyScreen> createState() => _EmailVerifyScreenState();
+}
+
+class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
+  bool busy = false;
+  String? _message;
+  String? _error;
+
+  Future<void> _resend() async {
+    setState(() {
+      busy = true;
+      _error = null;
+    });
+    final result = await api.resendVerification();
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (result.ok) {
+      setState(() => _message = 'Verification email sent. Please check your inbox.');
+    } else {
+      setState(() => _error = result.error ?? 'Unable to resend verification email.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: appTheme.copyWith(
+      textTheme: appTheme.textTheme.apply(fontFamily: 'Roboto'),
+    ),
+    child: Scaffold(
+      backgroundColor: const Color(0xFF223D94),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 412,
+                minHeight: constraints.maxHeight,
+              ),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 36),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.mark_email_unread_outlined,
+                        size: 80,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Verify your email',
+                        style: TextStyle(
+                          fontFamily: 'Roboto',
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'A verification link has been sent to your email address. '
+                        'Please open the link to activate your account, then return here to sign in.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Roboto',
+                          fontSize: 14,
+                          color: Color(0xFF9B9FAF),
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      if (_message != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF6A00).withValues(alpha: .15),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFFF6A00).withValues(alpha: .4)),
+                            ),
+                            child: Text(
+                              _message!,
+                              style: const TextStyle(
+                                fontFamily: 'Roboto',
+                                fontSize: 13,
+                                color: Color(0xFFFFB066),
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              fontFamily: 'Roboto',
+                              fontSize: 12,
+                              color: Color(0xFFFF6A6A),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      FilledButton(
+                        onPressed: busy ? null : _resend,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Roboto',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        child: busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Resend Verification Email'),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Or',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: Colors.white),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).pushReplacement(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AuthScreen(),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.white),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          minimumSize: const Size(48, 48),
+                        ),
+                        child: const Text('Back to Login'),
+                      ),
+                      const SizedBox(height: 25),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

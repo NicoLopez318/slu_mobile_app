@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'model.dart';
+import 'api.dart';
 import 'style.dart';
 
 class OrganizationPage extends StatefulWidget {
@@ -54,7 +55,7 @@ class _OrganizationPageState extends State<OrganizationPage> {
             Text(
               widget.state.profile?.organizationDescription != null && widget.state.profile!.organizationDescription!.isNotEmpty
                   ? widget.state.profile!.organizationDescription!
-                  : '“JITS LANG SAKALAM”',
+                  : '',
               style: TextStyle(
                 fontFamily: 'Roboto',
                 fontWeight: FontWeight.w700,
@@ -237,21 +238,28 @@ Future<void> composePost(BuildContext context, AppState state) async {
                 label: Text(image?.name ?? 'Attach photo'),
               ),
               const SizedBox(height: 14),
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () {
-                        if (text.text.trim().isEmpty) {
-                          notice(sheet, 'Write something before posting.');
-                          return;
-                        }
-                        state.posts.insert(
-                          0,
-                          Post(state.name, text.text.trim(), image: image),
-                        );
-                        state.update();
-                        Navigator.pop(sheet);
-                      },
+               FilledButton(
+                 onPressed: busy
+                     ? null
+                     : () async {
+                         if (text.text.trim().isEmpty) {
+                           notice(sheet, 'Write something before posting.');
+                           return;
+                         }
+                         busy = true;
+                         final error = await api.createPost(text.text.trim());
+                         if (error != null) {
+                           busy = false;
+                           notice(sheet, 'Unable to create post: $error');
+                           return;
+                         }
+                         state.posts.insert(
+                           0,
+                           Post(state.name, text.text.trim(), image: image),
+                         );
+                         state.update();
+                         Navigator.pop(sheet);
+                       },
                 child: const Text('Post'),
               ),
             ],
