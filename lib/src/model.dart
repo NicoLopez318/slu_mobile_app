@@ -45,6 +45,7 @@ class Post {
     this.text, {
     this.organization = false,
     this.image,
+    this.imageUrl,
     this.kudos = 0,
     this.artwork,
     this.commentCount = 0,
@@ -53,6 +54,7 @@ class Post {
   final String author, text;
   final bool organization;
   final Attachment? image;
+  final String? imageUrl;
   final String? artwork;
   final int commentCount;
   int kudos;
@@ -230,7 +232,7 @@ class AppState extends ChangeNotifier {
         p.author,
         p.text,
         organization: p.organization,
-        image: p.image != null ? Attachment(name: 'post-${p.id}', path: p.image!) : null,
+        imageUrl: p.image,
         kudos: p.kudos,
         commentCount: p.commentCount,
         artwork: p.createdAt != null ? 'post-${p.id}' : null,

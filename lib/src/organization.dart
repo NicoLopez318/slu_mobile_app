@@ -62,6 +62,20 @@ class _OrganizationPageState extends State<OrganizationPage> {
                 fontSize: 17,
               ),
             ),
+            if (widget.state.profile?.organization != null &&
+                widget.state.profile!.organization!.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton(
+                  onPressed: () => _editOrganizationDetails(context),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: purple,
+                    side: BorderSide(color: purple),
+                  ),
+                  child: const Text('Edit Details',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ),
+              ),
           ],
         ),
       ),
@@ -170,6 +184,99 @@ class _OrganizationPageState extends State<OrganizationPage> {
       ],
     ],
   );
+  Future<void> _editOrganizationDetails(BuildContext context) async {
+    final profile = widget.state.profile;
+    if (profile == null || profile.organization == null) return;
+    final descriptionCtrl = TextEditingController(text: profile.organizationDescription ?? '');
+    final biographyCtrl = TextEditingController();
+    Attachment? image;
+    Attachment? banner;
+    bool busy = false;
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit Organization Details'),
+        content: SizedBox(
+          width: 340,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: descriptionCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: biographyCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Biography',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: busy ? null : () async {
+                        final picked = await DeviceMedia.pick(photo: true);
+                        if (!dialogContext.mounted) return;
+                        setState(() => image = picked);
+                      },
+                      icon: const Icon(Icons.image),
+                      label: const Text('Image', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: busy ? null : () async {
+                        final picked = await DeviceMedia.pick(photo: true);
+                        if (!dialogContext.mounted) return;
+                        setState(() => banner = picked);
+                      },
+                      icon: const Icon(Icons.image),
+                      label: const Text('Banner', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: busy ? null : () async {
+              setState(() => busy = true);
+              final error = await api.updateOrganization(
+                description: descriptionCtrl.text.trim().isEmpty ? null : descriptionCtrl.text.trim(),
+                biography: biographyCtrl.text.trim().isEmpty ? null : biographyCtrl.text.trim(),
+                imagePath: image?.path,
+                bannerPath: banner?.path,
+              );
+              setState(() => busy = false);
+              if (!dialogContext.mounted) return;
+              if (error == null) {
+                Navigator.pop(dialogContext);
+                widget.state.load();
+                if (context.mounted) notice(context, 'Organization details saved.');
+              } else {
+                notice(dialogContext, 'Unable to save: $error');
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> composePost(BuildContext context, AppState state) async {
@@ -246,19 +353,30 @@ Future<void> composePost(BuildContext context, AppState state) async {
                            notice(sheet, 'Write something before posting.');
                            return;
                          }
-                         busy = true;
-                         final error = await api.createPost(text.text.trim());
-                         if (error != null) {
-                           busy = false;
-                           notice(sheet, 'Unable to create post: $error');
-                           return;
-                         }
-                         state.posts.insert(
-                           0,
-                           Post(state.name, text.text.trim(), image: image),
-                         );
-                         state.update();
-                         Navigator.pop(sheet);
+                          busy = true;
+                          final error = await api.createPost(
+                            body: text.text.trim(),
+                            imagePath: image?.path,
+                          );
+                          if (error != null) {
+                            busy = false;
+                            notice(sheet, 'Unable to create post: $error');
+                            return;
+                          }
+                          state.posts.insert(
+                            0,
+                            Post(
+                              state.name,
+                              text.text.trim(),
+                              organization: true,
+                              image: image,
+                              kudos: 0,
+                              commentCount: 0,
+                              comments: const [],
+                            ),
+                          );
+                          state.update();
+                          Navigator.pop(sheet);
                        },
                 child: const Text('Post'),
               ),
@@ -284,24 +402,37 @@ class PostCard extends StatelessWidget {
   final AppState state;
   @override
   Widget build(BuildContext context) {
-    final photo = post.image != null
-        ? Image.file(
-            File(post.image!.path),
+    final photo = post.imageUrl != null
+        ? Image.network(
+            post.imageUrl!,
             width: double.infinity,
             height: profile ? 181 : 105,
             fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => UiArt(
+              post.artwork ?? (profile ? 'achievement-one' : 'organization-post-one'),
+              width: double.infinity,
+              height: profile ? 181 : 101,
+              fit: BoxFit.cover,
+            ),
           )
-        : UiArt(
-            post.artwork ??
-                (profile ? 'achievement-one' : 'organization-post-one'),
-            width: double.infinity,
-            height: profile
-                ? 181
-                : post.artwork == 'organization-post-two'
-                ? 90
-                : 101,
-            fit: BoxFit.cover,
-          );
+        : post.image != null
+            ? Image.file(
+                File(post.image!.path),
+                width: double.infinity,
+                height: profile ? 181 : 105,
+                fit: BoxFit.cover,
+              )
+            : UiArt(
+                post.artwork ??
+                    (profile ? 'achievement-one' : 'organization-post-one'),
+                width: double.infinity,
+                height: profile
+                    ? 181
+                    : post.artwork == 'organization-post-two'
+                        ? 90
+                        : 101,
+                fit: BoxFit.cover,
+              );
     return AppCard(
       padding: EdgeInsets.symmetric(
         horizontal: profile ? 16 : 20,

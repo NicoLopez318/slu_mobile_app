@@ -432,21 +432,25 @@ class ApiClient {
         'permission, then try again.\n\nDetails: $detail';
   }
 
-  Future<String?> createPost(String body) async {
+  Future<String?> createPost({required String body, String? imagePath}) async {
     try {
       await _primeCsrf();
-      final response = await _client
-          .post(
-            Uri.parse('$apiBaseUrl/mobile/cvu/posts'),
-            headers: _jsonHeaders(),
-            body: jsonEncode(<String, dynamic>{'body': body}),
-          )
-          .timeout(_timeout);
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$apiBaseUrl/mobile/cvu/posts'),
+      );
+      request.headers.addAll(_headers());
+      request.fields['body'] = body;
+      if (imagePath != null && imagePath.isNotEmpty) {
+        request.files.add(await http.MultipartFile.fromPath('image', imagePath));
+      }
+      final streamed = await request.send().timeout(_timeout);
+      final response = await http.Response.fromStream(streamed);
       _storeCookies(response);
-      final responseBody = _decode(response);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return null; // success
       }
+      final responseBody = _decode(response);
       return responseBody?['message']?.toString() ?? 'HTTP ${response.statusCode}';
     } catch (error) {
       return error.toString();
@@ -693,6 +697,40 @@ class ApiClient {
       if (entry.key.toLowerCase() == target) return entry.value;
     }
     return null;
+  }
+
+  Future<String?> updateOrganization({
+    String? description,
+    String? biography,
+    String? imagePath,
+    String? bannerPath,
+  }) async {
+    try {
+      await _primeCsrf();
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$apiBaseUrl/mobile/cvu/organization'),
+      );
+      request.headers.addAll(_headers());
+      if (description != null) request.fields['description'] = description;
+      if (biography != null) request.fields['biography'] = biography;
+      if (imagePath != null && imagePath.isNotEmpty) {
+        request.files.add(await http.MultipartFile.fromPath('image', imagePath));
+      }
+      if (bannerPath != null && bannerPath.isNotEmpty) {
+        request.files.add(await http.MultipartFile.fromPath('banner', bannerPath));
+      }
+      final streamed = await request.send().timeout(_timeout);
+      final response = await http.Response.fromStream(streamed);
+      _storeCookies(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return null;
+      }
+      final body = _decode(response);
+      return body?['message']?.toString() ?? 'HTTP ${response.statusCode}';
+    } catch (error) {
+      return error.toString();
+    }
   }
 }
 
