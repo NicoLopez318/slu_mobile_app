@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'dashboard.dart';
 import 'model.dart';
 import 'style.dart';
@@ -23,6 +25,18 @@ class EventsPage extends StatefulWidget {
 class _EventsPageState extends State<EventsPage> {
   Event? expandedEvent;
   AppState get state => widget.state;
+
+  /// Returns events whose date is today (same day), ordered as in state.events.
+  List<Event> get ongoingEvents {
+    final today = DateTime.now();
+    return state.events
+        .where((e) =>
+            e.date.year == today.year &&
+            e.date.month == today.month &&
+            e.date.day == today.day)
+        .toList();
+  }
+
   void toggleDetails(Event event) => setState(() {
     expandedEvent = identical(expandedEvent, event) ? null : event;
   });
@@ -60,9 +74,14 @@ class _EventsPageState extends State<EventsPage> {
     builder: (context, _) => ListView(
       key: const ValueKey('events-list'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
-      children: [
-        if (state.events.isNotEmpty)
-          AttendanceCard(event: state.events.first, state: state),
+        children: [
+        if (ongoingEvents.isNotEmpty)
+          AttendanceCard(event: ongoingEvents.first, state: state)
+        else
+          const Center(
+            child: Text('No ongoing events today',
+                style: TextStyle(fontSize: 12, color: muted)),
+          ),
         const SizedBox(height: 12),
         AppCard(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 26),
@@ -459,6 +478,55 @@ class _AttendanceCardState extends State<AttendanceCard> {
     if (busy) return;
     setState(() => busy = true);
     try {
+      // Capture GPS location (required by backend for attendance validation).
+      Position? position;
+      try {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) {
+          if (!mounted) return;
+          notice(
+            context,
+            'Location services are disabled. Enable location in device settings and try again.',
+          );
+          setState(() => busy = false);
+          return;
+        }
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+          if (permission == LocationPermission.denied) {
+            if (!mounted) return;
+            notice(
+              context,
+              'Location permission is required for attendance. Grant it in device settings and try again.',
+            );
+            setState(() => busy = false);
+            return;
+          }
+        }
+        if (permission == LocationPermission.deniedForever) {
+          if (!mounted) return;
+          notice(
+            context,
+            'Location permission is permanently denied. Enable it in app settings to record attendance.',
+          );
+          setState(() => busy = false);
+          return;
+        }
+        position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 15),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        notice(
+          context,
+          'Unable to get location. Enable location and try again.',
+        );
+        setState(() => busy = false);
+        return;
+      }
+
       final photo = await DeviceMedia.pick(photo: true);
       if (!mounted || photo == null) return;
       final event = widget.event;
@@ -472,6 +540,41 @@ class _AttendanceCardState extends State<AttendanceCard> {
         }
       });
       widget.state.update();
+      // Submit attendance evidence to backend with GPS location.
+      final clockError = await api.clock(
+        action: timeIn ? 'in' : 'out',
+        photoPath: photo.path,
+        lat: position.latitude,
+        lng: position.longitude,
+        accuracy: position.accuracy,
+      );
+      if (!mounted) return;
+      if (clockError == null) {
+        notice(context, timeIn ? 'Time-in submitted.' : 'Time-out submitted.');
+      } else if (clockError.contains('Confirm your Student ID')) {
+        final confirmed = await _confirmStudentIdDialog();
+        if (!mounted) return;
+        if (confirmed) {
+          // Retry once after confirming student ID.
+          final retryError = await api.clock(
+            action: timeIn ? 'in' : 'out',
+            photoPath: photo.path,
+            lat: position.latitude,
+            lng: position.longitude,
+            accuracy: position.accuracy,
+          );
+          if (!mounted) return;
+          if (retryError == null) {
+            notice(context, timeIn ? 'Time-in submitted.' : 'Time-out submitted.');
+          } else {
+            notice(context, timeIn ? 'Time-in failed: $retryError' : 'Time-out failed: $retryError');
+          }
+        } else {
+          notice(context, 'Student ID confirmation was cancelled.');
+        }
+      } else {
+        notice(context, timeIn ? 'Time-in failed: $clockError' : 'Time-out failed: $clockError');
+      }
     } on PlatformException catch (error) {
       if (mounted) {
         notice(
@@ -482,6 +585,67 @@ class _AttendanceCardState extends State<AttendanceCard> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Shows a dialog asking the user to confirm their Student ID before
+  /// attendance can be recorded. Returns true if the user confirmed successfully.
+  Future<bool> _confirmStudentIdDialog() async {
+    final controller = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) => AlertDialog(
+          title: const Text('Confirm Student ID'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Your Student ID must be confirmed before recording attendance.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                key: const ValueKey('student-id-field'),
+                decoration: const InputDecoration(
+                  labelText: 'Student ID',
+                  border: OutlineInputBorder(),
+                ),
+                maxLength: 40,
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                controller.dispose();
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: controller.text.isEmpty
+                  ? null
+                  : () async {
+                      final id = controller.text.trim();
+                      final error = await api.confirmStudentId(id);
+                      if (!mounted) return;
+                      if (error == null) {
+                        controller.dispose();
+                        Navigator.pop(dialogContext, true);
+                      } else {
+                        notice(context, 'Confirm failed: $error');
+                      }
+                    },
+              child: const Text('Confirm'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result == true;
   }
 
   @override
@@ -574,7 +738,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
               child: FilledButton(
                 onPressed: busy
                     ? null
-                    : () {
+                    : () async {
                         if (event.timeInPhoto == null ||
                             event.timeOutPhoto == null ||
                             reflection.text.trim().isEmpty) {
@@ -588,7 +752,18 @@ class _AttendanceCardState extends State<AttendanceCard> {
                         event.submitted = true;
                         setState(() {});
                         widget.state.update();
-                        notice(context, 'Attendance saved for review.');
+                        // Submit journal to backend.
+                        final journalOk = await api.journal(
+                          assignmentId: event.id,
+                          module: 'module_1',
+                          answer: reflection.text.trim(),
+                        );
+                        if (!mounted) return;
+                        if (journalOk) {
+                          notice(context, 'Attendance submitted for review.');
+                        } else {
+                          notice(context, 'Attendance saved locally; server submit failed.');
+                        }
                       },
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF00AE00),

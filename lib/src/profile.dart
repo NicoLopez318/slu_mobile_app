@@ -35,7 +35,7 @@ class ProfilePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${p?.course ?? ''}\n${p?.yearLevel ?? ''}\n${p?.organization ?? ''}',
+                          '${p?.course ?? ''}\n${p?.yearLevel ?? ''}',
                           style: TextStyle(
                             color: muted,
                             fontSize: 13,

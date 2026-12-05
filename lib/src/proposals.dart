@@ -209,9 +209,9 @@ class _ProposalsPageState extends State<ProposalsPage> {
                       if (proposal.status == 'Draft' ||
                           proposal.status == 'Needs revision') {
                         open(proposal);
-                      } else {
-                        _viewProposal(context, proposal);
-                      }
+                    } else {
+                      _viewProposal(context, widget.state, proposal);
+                    }
                     },
                     child: Container(
                       padding: const EdgeInsets.all(16),
@@ -296,7 +296,7 @@ class _ProposalsPageState extends State<ProposalsPage> {
   }
 }
 
-void _viewProposal(BuildContext context, Proposal proposal) => showDialog<void>(
+void _viewProposal(BuildContext context, AppState state, Proposal proposal) => showDialog<void>(
   context: context,
   builder: (dialog) => AlertDialog(
     title: Text(proposal.title),
@@ -318,6 +318,37 @@ void _viewProposal(BuildContext context, Proposal proposal) => showDialog<void>(
             '${proposal.attachments.length} supporting documents attached',
             style: const TextStyle(fontSize: 12, color: muted),
           ),
+          if (proposal.adminFeedback != null && proposal.adminFeedback!.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Administrator feedback:',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1B33),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                proposal.adminFeedback!,
+                style: const TextStyle(fontSize: 12, color: muted, height: 1.6),
+              ),
+            ),
+          ],
+          if (proposal.missingDocuments.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Missing requirements:',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              proposal.missingDocuments.join('\n'),
+              style: const TextStyle(fontSize: 12, color: Color(0xFFFF6A6A), height: 1.6),
+            ),
+          ],
         ],
       ),
     ),
@@ -326,6 +357,20 @@ void _viewProposal(BuildContext context, Proposal proposal) => showDialog<void>(
         onPressed: () => Navigator.pop(dialog),
         child: const Text('Close'),
       ),
+      if (proposal.status == 'Needs revision')
+        FilledButton(
+          onPressed: () {
+            Navigator.pop(dialog);
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ProposalEditor(state: state, proposal: proposal),
+              ),
+            );
+          },
+          style: FilledButton.styleFrom(backgroundColor: orange),
+          child: const Text('Edit & Re-upload'),
+        ),
     ],
   ),
 );

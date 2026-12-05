@@ -61,15 +61,17 @@ class Post {
 }
 
 class Event {
-  Event(
-    this.title,
-    this.date,
-    this.time,
-    this.venue,
-    this.points,
-    this.description, {
+  Event({
+    this.id = 0,
+    required this.title,
+    required this.date,
+    required this.time,
+    required this.venue,
+    required this.points,
+    required this.description,
     this.registered = false,
   });
+  final int id;
   final String title, time, venue, description;
   final DateTime date;
   final int points;
@@ -108,8 +110,10 @@ class Proposal {
     this.date,
     this.status = 'Draft',
     this.submitter = '',
+    this.adminFeedback,
   });
   String title, description, venue, participants, status, submitter;
+  String? adminFeedback;
   DateTime? date;
   final Map<String, Attachment> attachments = {};
   Attachment? extra;
@@ -198,12 +202,13 @@ class AppState extends ChangeNotifier {
             ? '${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'AM' : 'PM'}'
             : '8:00 AM';
         return Event(
-          e.title,
-          date ?? DateTime.now(),
-          time,
-          e.venue,
-          e.points,
-          e.description,
+          id: int.tryParse(e.id.toString()) ?? 0,
+          title: e.title,
+          date: date ?? DateTime.now(),
+          time: time,
+          venue: e.venue,
+          points: e.points,
+          description: e.description,
         );
       }).toList();
     }

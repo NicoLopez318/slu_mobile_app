@@ -453,6 +453,82 @@ class ApiClient {
     }
   }
 
+  /// Submits time-in/time-out attendance evidence to POST /mobile/cvu/clock.
+  /// Returns null on success, or the server/network error message on failure.
+  Future<String?> clock({required String action, String? photoPath, double? lat, double? lng, double? accuracy, int? assignmentId}) async {
+    try {
+      await _primeCsrf();
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$apiBaseUrl/mobile/cvu/clock'),
+      );
+      request.headers.addAll(_headers());
+      request.fields['action'] = action;
+      if (assignmentId != null) request.fields['assignment_id'] = assignmentId.toString();
+      if (lat != null) request.fields['latitude'] = lat.toString();
+      if (lng != null) request.fields['longitude'] = lng.toString();
+      if (accuracy != null) request.fields['location_accuracy'] = accuracy.toString();
+      if (photoPath != null && photoPath.isNotEmpty) {
+        request.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      }
+      final streamed = await request.send().timeout(_timeout);
+      final response = await http.Response.fromStream(streamed);
+      _storeCookies(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return null; // success
+      }
+      final responseBody = _decode(response);
+      return responseBody?['message']?.toString() ?? 'HTTP ${response.statusCode}';
+    } catch (error) {
+      return error.toString();
+    }
+  }
+
+  /// Confirms the student ID via POST /mobile/cvu/confirm.
+  /// Returns null on success, or the error message on failure.
+  Future<String?> confirmStudentId(String studentId) async {
+    try {
+      await _primeCsrf();
+      final response = await _client
+          .post(
+            Uri.parse('$apiBaseUrl/mobile/cvu/confirm'),
+            headers: _jsonHeaders(),
+            body: jsonEncode(<String, dynamic>{'student_id': studentId}),
+          )
+          .timeout(_timeout);
+      _storeCookies(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return null; // success
+      }
+      final responseBody = _decode(response);
+      return responseBody?['message']?.toString() ?? 'HTTP ${response.statusCode}';
+    } catch (error) {
+      return error.toString();
+    }
+  }
+
+  /// Submits a duty journal entry to POST /mobile/cvu/journal.
+  Future<bool> journal({required int assignmentId, required String module, required String answer}) async {
+    try {
+      await _primeCsrf();
+      final response = await _client
+          .post(
+            Uri.parse('$apiBaseUrl/mobile/cvu/journal'),
+            headers: _jsonHeaders(),
+            body: jsonEncode(<String, dynamic>{
+              'assignment_id': assignmentId,
+              'module': module,
+              'answer': answer,
+            }),
+          )
+          .timeout(_timeout);
+      _storeCookies(response);
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Invalidates the server session and clears the local cookie/CSRF state.
   Future<void> logout() async {
     try {

@@ -4,7 +4,7 @@ import 'package:flutter_application_slu/src/events.dart';
 import 'package:flutter_application_slu/src/model.dart';
 
 void main() {
-  testWidgets('Event registration is direct and reflected in the event', (
+    testWidgets('Event registration is direct and reflected in the event', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(412, 917));
@@ -12,36 +12,40 @@ void main() {
     final state = AppState();
     state.events.addAll([
       Event(
-        'Career Fair',
-        DateTime(2026, 3, 15),
-        '10:00 AM',
-        'Atrium',
-        50,
-        'Annual career fair for graduating students.',
+        id: 1,
+        title: 'Career Fair',
+        date: DateTime(2026, 3, 15),
+        time: '10:00 AM',
+        venue: 'Atrium',
+        points: 50,
+        description: 'Annual career fair for graduating students.',
       ),
       Event(
-        'Leadership Seminar',
-        DateTime(2026, 3, 18),
-        '8:00 AM',
-        'Main Hall',
-        100,
-        'Annual leadership training seminar.',
+        id: 2,
+        title: 'Leadership Seminar',
+        date: DateTime(2026, 3, 18),
+        time: '8:00 AM',
+        venue: 'Main Hall',
+        points: 100,
+        description: 'Annual leadership training seminar.',
       ),
       Event(
-        'Community Outreach',
-        DateTime(2026, 3, 20),
-        '4:00 PM',
-        'Community Center',
-        150,
-        'Volunteer outreach program for local communities.',
+        id: 3,
+        title: 'Community Outreach',
+        date: DateTime(2026, 3, 20),
+        time: '4:00 PM',
+        venue: 'Community Center',
+        points: 150,
+        description: 'Volunteer outreach program for local communities.',
       ),
       Event(
-        'Student Congress',
-        DateTime(2026, 3, 22),
-        '6:00 PM',
-        'Student Center',
-        75,
-        'Monthly student government meeting.',
+        id: 4,
+        title: 'Student Congress',
+        date: DateTime(2026, 3, 22),
+        time: '6:00 PM',
+        venue: 'Student Center',
+        points: 75,
+        description: 'Monthly student government meeting.',
       ),
     ]);
     addTearDown(state.dispose);
@@ -111,7 +115,7 @@ void main() {
     expect(find.text('About this event'), findsNothing);
   });
 
-  testWidgets('Inline details fit a narrow screen with larger text', (
+    testWidgets('Inline details fit a narrow screen with larger text', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
@@ -119,36 +123,40 @@ void main() {
     final state = AppState();
     state.events.addAll([
       Event(
-        'Career Fair',
-        DateTime(2026, 3, 15),
-        '10:00 AM',
-        'Atrium',
-        50,
-        'Annual career fair for graduating students.',
+        id: 1,
+        title: 'Career Fair',
+        date: DateTime(2026, 3, 15),
+        time: '10:00 AM',
+        venue: 'Atrium',
+        points: 50,
+        description: 'Annual career fair for graduating students.',
       ),
       Event(
-        'Leadership Seminar',
-        DateTime(2026, 3, 18),
-        '8:00 AM',
-        'Main Hall',
-        100,
-        'Annual leadership training seminar.',
+        id: 2,
+        title: 'Leadership Seminar',
+        date: DateTime(2026, 3, 18),
+        time: '8:00 AM',
+        venue: 'Main Hall',
+        points: 100,
+        description: 'Annual leadership training seminar.',
       ),
       Event(
-        'Community Outreach',
-        DateTime(2026, 3, 20),
-        '4:00 PM',
-        'Community Center',
-        150,
-        'Volunteer outreach program for local communities.',
+        id: 3,
+        title: 'Community Outreach',
+        date: DateTime(2026, 3, 20),
+        time: '4:00 PM',
+        venue: 'Community Center',
+        points: 150,
+        description: 'Volunteer outreach program for local communities.',
       ),
       Event(
-        'Student Congress',
-        DateTime(2026, 3, 22),
-        '6:00 PM',
-        'Student Center',
-        75,
-        'Monthly student government meeting.',
+        id: 4,
+        title: 'Student Congress',
+        date: DateTime(2026, 3, 22),
+        time: '6:00 PM',
+        venue: 'Student Center',
+        points: 75,
+        description: 'Monthly student government meeting.',
       ),
     ]);
     addTearDown(state.dispose);
@@ -196,19 +204,20 @@ void main() {
     );
   });
 
-  testWidgets('Attendance cannot submit without both photos and reflection', (
+    testWidgets('Attendance cannot submit without both photos and reflection', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(412, 917));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final state = AppState();
     state.events.add(Event(
-      'Leadership Seminar',
-      DateTime(2026, 3, 18),
-      '8:00 AM',
-      'Main Hall',
-      100,
-      'Annual leadership training seminar.',
+      id: 2,
+      title: 'Leadership Seminar',
+      date: DateTime(2026, 3, 18),
+      time: '8:00 AM',
+      venue: 'Main Hall',
+      points: 100,
+      description: 'Annual leadership training seminar.',
     ));
     addTearDown(state.dispose);
     await tester.pumpWidget(

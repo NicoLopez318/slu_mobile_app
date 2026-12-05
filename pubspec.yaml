@@ -41,6 +41,7 @@ dependencies:
   # HTTP client used to talk to the iServe Laravel backend (mobile CVU API).
   http: ^1.2.2
   shared_preferences: ^2.3.3
+  geolocator: ^11.0.0
 
 dev_dependencies:
   flutter_test:
