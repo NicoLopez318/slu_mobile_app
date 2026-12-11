@@ -3,6 +3,13 @@ package com.example.flutter_application_slu
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -11,13 +18,15 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import java.util.UUID
 
-/** Local prototype bridge. No media or credentials are sent to a server. */
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var cameraFile: File? = null
     private var cameraUri: Uri? = null
+    private var watermark = emptyList<String>()
     private val maximumBytes = 10L * 1024 * 1024
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -34,7 +43,12 @@ class MainActivity : FlutterActivity() {
                 }
                 pending = result
                 try {
-                    if (call.method == "capturePhoto") capturePhoto() else pickDocument()
+                    if (call.method == "capturePhoto") {
+                        watermark = call.argument<List<String>>("watermark").orEmpty()
+                        capturePhoto()
+                    } else {
+                        pickDocument(call.argument<Boolean>("imagesOnly") == true)
+                    }
                 } catch (error: Exception) {
                     cameraFile?.delete()
                     cameraFile = null
@@ -61,11 +75,15 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun pickDocument() {
+    private fun pickDocument(imagesOnly: Boolean) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/jpeg", "image/png"))
+            type = if (imagesOnly) "image/*" else "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                if (imagesOnly) arrayOf("image/jpeg", "image/png")
+                else arrayOf("application/pdf", "image/jpeg", "image/png")
+            )
         }
         startActivityForResult(intent, 902)
     }
@@ -77,6 +95,9 @@ class MainActivity : FlutterActivity() {
         val result = pending ?: return
         val sourcePhoto = cameraFile
         val sourceUri = if (requestCode == 901) cameraUri else data?.data
+        val capturedAt = Date()
+        val stamp = if (requestCode == 901) watermark else emptyList()
+        watermark = emptyList()
         if (resultCode != Activity.RESULT_OK || sourceUri == null) {
             sourcePhoto?.delete()
             cameraFile = null
@@ -127,6 +148,9 @@ class MainActivity : FlutterActivity() {
                     else -> throw IllegalArgumentException("Choose a valid PDF, JPG, or PNG file.")
                 }
                 if (requestCode == 901 && extension == "pdf") throw IllegalArgumentException("The camera did not return a photo. Try again.")
+                if (stamp.isNotEmpty()) {
+                    addWatermark(destination, stamp + DateFormat.getDateTimeInstance().format(capturedAt))
+                }
                 val safeName = File(displayName).name.substringBeforeLast('.').take(100).ifBlank { "document" } + ".$extension"
                 val saved = File(directory, "${destination.name}.$extension")
                 check(destination.renameTo(saved)) { "Unable to save this attachment. Try again." }
@@ -150,5 +174,60 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }.start()
+    }
+
+    private fun addWatermark(file: File, lines: List<String>) {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, options)
+        var sample = 1
+        while (maxOf(options.outWidth, options.outHeight) / sample > 1920) sample *= 2
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        options.inMutable = true
+        val source = BitmapFactory.decodeFile(file.path, options)
+            ?: throw IllegalArgumentException("Unable to read the attendance photo.")
+        val orientation = ExifInterface(file.path).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
+        val transform = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { transform.setRotate(90f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { transform.setRotate(270f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(270f)
+        }
+        val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, transform, true)
+        val bitmap = if (rotated.isMutable) rotated else rotated.copy(Bitmap.Config.ARGB_8888, true)
+        try {
+            val canvas = Canvas(bitmap)
+            val padding = maxOf(12f, bitmap.width * 0.025f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = maxOf(16f, bitmap.width * 0.035f)
+            }
+            val lineHeight = paint.fontSpacing
+            val top = bitmap.height - lineHeight * lines.size - 2 * padding
+            canvas.drawRect(0f, top, bitmap.width.toFloat(), bitmap.height.toFloat(), Paint().apply {
+                color = Color.argb(190, 0, 0, 0)
+            })
+            for ((index, line) in lines.withIndex()) {
+                val limit = paint.breakText(line, true, bitmap.width - 2 * padding, null)
+                val text = if (limit == line.length) line else line.take(maxOf(0, limit - 1)) + "…"
+                canvas.drawText(text, padding, top + padding - paint.ascent() + index * lineHeight, paint)
+            }
+            file.outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) {
+                    "Unable to save the attendance watermark."
+                }
+            }
+        } finally {
+            if (bitmap !== rotated) bitmap.recycle()
+            if (rotated !== source) rotated.recycle()
+            source.recycle()
+        }
     }
 }

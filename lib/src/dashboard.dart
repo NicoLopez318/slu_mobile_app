@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart';
 import 'model.dart';
 import 'style.dart';
 
@@ -48,7 +49,11 @@ class _DashboardState extends State<Dashboard> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.error_outline, color: Color(0xFFFF8A8A), size: 18),
+              const Icon(
+                Icons.error_outline,
+                color: Color(0xFFFF8A8A),
+                size: 18,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -129,7 +134,11 @@ class _DashboardState extends State<Dashboard> {
                 children: [
                   SizedBox(
                     width: width,
-                    child: _Metric('star', '${widget.state.profile?.xp ?? 0}', 'Total EXP'),
+                    child: _Metric(
+                      'star',
+                      '${widget.state.profile?.xp ?? 0}',
+                      'Total EXP',
+                    ),
                   ),
                   SizedBox(
                     width: width,
@@ -166,7 +175,10 @@ class _DashboardState extends State<Dashboard> {
                   Expanded(
                     child: Text(
                       'Org Participation',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   Row(
@@ -174,7 +186,10 @@ class _DashboardState extends State<Dashboard> {
                     children: [
                       Text(
                         'This month',
-                        style: TextStyle(fontSize: 12, color: Color(0xFFCBCBD2)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFCBCBD2),
+                        ),
                       ),
                       Icon(Icons.arrow_drop_down, size: 14),
                     ],
@@ -248,162 +263,180 @@ class _DashboardState extends State<Dashboard> {
       ] else ...[
         AppCard(
           padding: const EdgeInsets.fromLTRB(3, 17, 3, 12),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 1),
-              child: SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 14,
-                  children: [
-                    const Text(
-                      'Top Leaders',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 14,
+                    children: [
+                      const Text(
+                        'Top Leaders',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    Wrap(
-                      children: [
-                        for (final label in [
-                          'All',
-                          'Participation',
-                          'Achievements',
-                        ])
-                          InkWell(
-                            onTap: () => setState(() => filter = label),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: filter == label
-                                        ? orange
-                                        : Colors.transparent,
-                                    width: 2,
+                      Wrap(
+                        children: [
+                          for (final label in [
+                            'All',
+                            'Participation',
+                            'Achievements',
+                          ])
+                            InkWell(
+                              onTap: () => setState(() => filter = label),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: filter == label
+                                          ? orange
+                                          : Colors.transparent,
+                                      width: 2,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  label,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: muted,
                                   ),
                                 ),
                               ),
-                              child: Text(
-                                label,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: muted,
-                                ),
-                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const Divider(height: 12, color: Color(0xFF151A2A)),
-            const SizedBox(height: 5),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final entry in widget.state.remoteLeaderboard.take(3))
-                  _Podium(
-                    entry.name,
-                    '${entry.xp} EXP',
-                    entry.rank == 1
-                        ? 'podium-first'
-                        : entry.rank == 2
-                        ? 'podium-second'
-                        : 'podium-third',
-                    entry.rank == 1 ? 96 : entry.rank == 2 ? 81 : 60,
-                    entry.rank == 1 ? 129 : entry.rank == 2 ? 100 : 84,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            TextButton(
-              onPressed: () => widget.go(3),
-              child: const Text(
-                'View All',
-                style: TextStyle(
-                  color: orange,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 8),
-      AppCard(
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
-        child: Column(
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.groups_outlined, size: 22),
-                SizedBox(width: 20),
-                Expanded(
-                  child: Text(
-                    'Top Organizations',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final org in widget.state.remoteOrganizations.take(5))
-                    SizedBox(
-                      width: 112,
-                      child: Column(
-                        children: [
-                          UiArt(
-                            org.name.toLowerCase().contains('funtime')
-                                ? 'org-one'
-                                : org.name.toLowerCase().contains('community')
-                                ? 'org-two'
-                                : org.name.toLowerCase().contains('scholar')
-                                ? 'org-three'
-                                : org.name.toLowerCase().contains('outreach')
-                                ? 'org-four'
-                                : 'org-five',
-                            width: 39,
-                            height: 40,
-                          ),
-                          const SizedBox(height: 9),
-                          Text(
-                            org.name,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          Text(
-                            '${org.memberCount} pts',
-                            style: const TextStyle(fontSize: 12, color: muted),
-                          ),
-                          Text(
-                            'Level ${_levelFromXp(org.memberCount)}',
-                            style: const TextStyle(fontSize: 12, color: muted),
-                          ),
                         ],
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              const Divider(height: 12, color: Color(0xFF151A2A)),
+              const SizedBox(height: 5),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final entry in widget.state.remoteLeaderboard.take(3))
+                    _Podium(
+                      entry.name,
+                      '${entry.xp} EXP',
+                      entry.rank == 1
+                          ? 'podium-first'
+                          : entry.rank == 2
+                          ? 'podium-second'
+                          : 'podium-third',
+                      entry.rank == 1
+                          ? 96
+                          : entry.rank == 2
+                          ? 81
+                          : 60,
+                      entry.rank == 1
+                          ? 129
+                          : entry.rank == 2
+                          ? 100
+                          : 84,
+                      entry.avatar,
                     ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 9),
+              TextButton(
+                onPressed: () => widget.go(3),
+                child: const Text(
+                  'View All',
+                  style: TextStyle(
+                    color: orange,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 9),
+        const SizedBox(height: 8),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
+          child: Column(
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.groups_outlined, size: 22),
+                  SizedBox(width: 20),
+                  Expanded(
+                    child: Text(
+                      'Top Organizations',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final org in widget.state.remoteOrganizations.take(5))
+                      SizedBox(
+                        width: 112,
+                        child: Column(
+                          children: [
+                            UiArt(
+                              org.name.toLowerCase().contains('funtime')
+                                  ? 'org-one'
+                                  : org.name.toLowerCase().contains('community')
+                                  ? 'org-two'
+                                  : org.name.toLowerCase().contains('scholar')
+                                  ? 'org-three'
+                                  : org.name.toLowerCase().contains('outreach')
+                                  ? 'org-four'
+                                  : 'org-five',
+                              width: 39,
+                              height: 40,
+                            ),
+                            const SizedBox(height: 9),
+                            Text(
+                              org.name,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              '${org.memberCount} pts',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: muted,
+                              ),
+                            ),
+                            Text(
+                              'Level ${_levelFromXp(org.memberCount)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 9),
       ],
       const AppCard(
         padding: EdgeInsets.fromLTRB(14, 14, 12, 0),
@@ -470,8 +503,16 @@ class _Metric extends StatelessWidget {
 }
 
 class _Podium extends StatelessWidget {
-  const _Podium(this.name, this.points, this.artwork, this.width, this.height);
+  const _Podium(
+    this.name,
+    this.points,
+    this.artwork,
+    this.width,
+    this.height,
+    this.avatar,
+  );
   final String name, points, artwork;
+  final String? avatar;
   final double width, height;
   @override
   Widget build(BuildContext context) => Expanded(
@@ -485,7 +526,7 @@ class _Podium extends StatelessWidget {
             child: Stack(
               alignment: Alignment.topCenter,
               children: [
-                Avatar(name: name, size: width),
+                Avatar(name: name, imageUrl: avatar, size: width),
                 Positioned(
                   bottom: 0,
                   child: UiArt(
@@ -655,11 +696,15 @@ class _CalendarCardState extends State<CalendarCard> {
                               event.date.day == day,
                         )
                         .toList();
-                    final eventName = events.isNotEmpty ? events.first.title : null;
+                    final eventName = events.isNotEmpty
+                        ? events.first.title
+                        : null;
                     final monthEvents = widget.state.events
-                        .where((e) =>
-                            e.date.year == month.year &&
-                            e.date.month == month.month)
+                        .where(
+                          (e) =>
+                              e.date.year == month.year &&
+                              e.date.month == month.month,
+                        )
                         .toList();
                     final selectedDay = referenceMonth && monthEvents.isNotEmpty
                         ? monthEvents.first.date.day
@@ -754,200 +799,240 @@ class _LeaderboardsPageState extends State<LeaderboardsPage> {
   bool organizations = false;
   String filter = 'Overall';
   AppState get state => widget.state;
+
+  int _score(int total, int participation, int achievements) =>
+      switch (filter) {
+        'Participation' => participation,
+        'Achievements' => achievements,
+        _ => total,
+      };
+
+  List<({String name, String? subtitle, int score, int xp, String? avatar})>
+  get _rankings {
+    final List<
+      ({String name, String? subtitle, int score, int xp, String? avatar})
+    >
+    rows = organizations
+        ? [
+            for (final org in state.remoteOrganizations)
+              (
+                name: org.name,
+                subtitle: '${org.memberCount} members',
+                xp: org.xp,
+                score: _score(org.xp, org.participationXp, org.achievementXp),
+                avatar: null,
+              ),
+          ]
+        : [
+            for (final student in state.remoteLeaderboard)
+              (
+                name: student.name,
+                subtitle: student.organization,
+                xp: student.xp,
+                score: _score(
+                  student.xp,
+                  student.participationXp,
+                  student.achievementXp,
+                ),
+                avatar: student.avatar,
+              ),
+          ];
+    rows.sort((a, b) {
+      final score = b.score.compareTo(a.score);
+      return score == 0 ? a.name.compareTo(b.name) : score;
+    });
+    return rows;
+  }
+
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-    children: [
-      AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Leaderboards',
-              style: TextStyle(
-                fontSize: 22,
-                height: 1.3,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF111A2B),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
+  Widget build(BuildContext context) {
+    final rankings = _rankings;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
                   Expanded(
                     child: _tab(
-                      'Leaders',
+                      'Top Leaders',
                       !organizations,
                       () => setState(() => organizations = false),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '/',
+                      style: TextStyle(color: muted, fontSize: 21),
+                    ),
+                  ),
                   Expanded(
                     child: _tab(
-                      'Organizations',
+                      'Top Organizations',
                       organizations,
                       () => setState(() => organizations = true),
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final label in [
-                  'Overall',
-                  'Participation',
-                  'Achievements',
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: filter == label,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => filter = label),
-                    selectedColor: orange.withValues(alpha: .14),
-                    backgroundColor: Colors.transparent,
-                    side: BorderSide(color: filter == label ? orange : border),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: filter == label
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: filter == label ? orange : muted,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final label in [
+                    'Overall',
+                    'Participation',
+                    'Achievements',
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: filter == label,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => filter = label),
+                      selectedColor: orange,
+                      backgroundColor: const Color(0xFF121726),
+                      side: BorderSide(
+                        color: filter == label ? orange : border,
+                      ),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: filter == label
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: filter == label ? Colors.white : muted,
+                      ),
                     ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (rankings.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text(
+                    'No rankings available.',
+                    style: TextStyle(color: muted),
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (organizations)
-              for (final org in widget.state.remoteOrganizations.take(5)) ...[
-                _RankingRow(
-                  rank: widget.state.remoteOrganizations.indexOf(org) + 1,
-                  organization: true,
-                  name: org.name,
-                  points: '${org.memberCount.toString()} points',
-                  level: _levelFromXp(org.memberCount),
                 ),
-                if (widget.state.remoteOrganizations.indexOf(org) < 4)
-                  const SizedBox(height: 8),
-              ]
-            else
-              for (final entry in widget.state.remoteLeaderboard.take(8)) ...[
+              for (final (index, entry) in rankings.take(8).indexed)
                 _RankingRow(
-                  rank: entry.rank,
-                  organization: false,
+                  rank: index + 1,
+                  organization: organizations,
                   name: entry.name,
-                  points: '${entry.xp.toString()} points',
+                  subtitle: entry.subtitle,
+                  points: '${entry.score} Points',
                   level: _levelFromXp(entry.xp),
+                  avatar: entry.avatar,
                 ),
-                if (entry.rank < 8) const SizedBox(height: 8),
-              ],
-          ],
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 16),
-      AppCard(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Leadership Levels',
-              style: TextStyle(
-                fontSize: 20,
-                height: 1.3,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (var i = 0; i < 4; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    LevelEmblem(level: i + 1),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [
-                              'Leader',
-                              'Active Leader',
-                              'Inspiring Leader',
-                              'Locked',
-                            ][i],
-                            style: const TextStyle(
-                              fontSize: 15,
-                              height: 1.4,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Level ${i + 1}',
-                            style: const TextStyle(fontSize: 12, color: muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+        const SizedBox(height: 16),
+        AppCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Leadership Levels',
+                style: TextStyle(
+                  fontSize: 20,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            const SizedBox(height: 20),
-            const Text(
-              'Current level',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: _progressFromXp(state.profile?.xp ?? 0),
-              color: orange,
-              backgroundColor: border,
-              borderRadius: BorderRadius.all(Radius.circular(8)),
-              minHeight: 8,
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                LevelEmblem(level: _levelFromXp(state.profile?.xp ?? 0)),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 16),
+              for (var i = 0; i < 4; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
                     children: [
-                      Text(
-                        _levelNameFromXp(state.profile?.xp ?? 0),
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
+                      LevelEmblem(level: i + 1),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                'LEADER',
+                                'ACTIVE LEADER',
+                                'INSPIRING LEADER',
+                                'ELITE LEADER',
+                              ][i],
+                              style: const TextStyle(
+                                fontSize: 15,
+                                height: 1.4,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Level ${i + 1}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: muted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Level ${_levelFromXp(state.profile?.xp ?? 0)}',
-                        style: TextStyle(fontSize: 12, color: muted),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ],
+              const SizedBox(height: 20),
+              const Text(
+                'CURRENT',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: _progressFromXp(state.profile?.xp ?? 0),
+                color: const Color(0xFFF2BD62),
+                backgroundColor: border,
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+                minHeight: 8,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  LevelEmblem(level: _levelFromXp(state.profile?.xp ?? 0)),
+                  SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _levelNameFromXp(state.profile?.xp ?? 0)
+                              .toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.4,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Level ${_levelFromXp(state.profile?.xp ?? 0)}',
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
+
   Widget _tab(String text, bool selected, VoidCallback onTap) => Semantics(
     selected: selected,
     child: TextButton(
@@ -955,17 +1040,15 @@ class _LeaderboardsPageState extends State<LeaderboardsPage> {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        backgroundColor: selected
-            ? orange.withValues(alpha: .14)
-            : Colors.transparent,
-        foregroundColor: selected ? orange : muted,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        backgroundColor: selected ? orange : Colors.transparent,
+        foregroundColor: selected ? Colors.white : muted,
+        shape: const StadiumBorder(),
       ),
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 14,
+        style: TextStyle(
+          fontSize: selected ? 16 : 12,
           height: 1.3,
           fontWeight: FontWeight.w600,
         ),
@@ -980,46 +1063,68 @@ class _RankingRow extends StatelessWidget {
     required this.organization,
     required this.name,
     required this.points,
+    this.subtitle,
+    this.avatar,
     this.level,
   });
   final int rank;
   final bool organization;
   final String name, points;
+  final String? subtitle, avatar;
   final int? level;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
     decoration: BoxDecoration(
-      color: rank <= 3
-          ? orange.withValues(alpha: .06)
-          : const Color(0xFF101827),
-      borderRadius: BorderRadius.circular(14),
+      color: switch (rank) {
+        1 => const Color(0xFF74381E),
+        2 => const Color(0xFF57321F),
+        3 => const Color(0xFF35252C),
+        _ => rank.isOdd ? const Color(0xFF101A30) : const Color(0xFF0B1324),
+      },
+      border: const Border(bottom: BorderSide(color: border)),
     ),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox(
           width: 26,
           child: rank <= 3
               ? UiArt(
-                  ['rank-one', 'rank-two', 'rank-three'][rank - 1],
+                  [
+                    'rank-one-transparent',
+                    'rank-two-transparent',
+                    'rank-three-transparent',
+                  ][rank - 1],
                   width: 26,
                   height: 34,
                 )
               : Text(
-                  '$rank',
+                  rank.toString().padLeft(3, '0'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 11,
                     height: 2,
                     fontWeight: FontWeight.w700,
-                    color: muted,
+                    color: Colors.white,
                   ),
                 ),
         ),
         const SizedBox(width: 8),
-        Avatar(name: name, organization: organization, size: 36),
-        const SizedBox(width: 12),
+        if (avatar case final String image when image.isNotEmpty)
+          ClipOval(
+            child: Image.network(
+              Uri.parse(apiBaseUrl).resolve(image).toString(),
+              width: 39,
+              height: 39,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  Avatar(name: name, organization: organization, size: 39),
+            ),
+          )
+        else
+          Avatar(name: name, organization: organization, size: 39),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1027,27 +1132,33 @@ class _RankingRow extends StatelessWidget {
               Text(
                 name,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13,
                   height: 1.4,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 4),
+              if (subtitle case final String text when text.isNotEmpty)
+                Text(text, style: const TextStyle(fontSize: 12, color: muted)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
               Text(
-                organization
-                    ? 'Organization · Level ${level ?? 0}'
-                    : 'Level ${level ?? 0}',
-                style: const TextStyle(fontSize: 12, height: 1.4, color: muted),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                points,
+                'Level ${level ?? 1}',
+                textAlign: TextAlign.end,
                 style: const TextStyle(
                   fontSize: 12,
-                  height: 1.4,
                   fontWeight: FontWeight.w600,
-                  color: orange,
                 ),
+              ),
+              Text(
+                points,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 12, color: muted),
               ),
             ],
           ),

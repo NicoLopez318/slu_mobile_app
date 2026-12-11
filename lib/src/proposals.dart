@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'model.dart';
 import 'organization.dart';
 import 'style.dart';
@@ -113,7 +114,11 @@ class _ProposalsPageState extends State<ProposalsPage> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: Avatar(name: member.name, size: 56),
+                        child: Avatar(
+                          name: member.name,
+                          imageUrl: member.avatar,
+                          size: 56,
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -206,12 +211,13 @@ class _ProposalsPageState extends State<ProposalsPage> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
                     onTap: () {
-                      if (proposal.status == 'Draft' ||
-                          proposal.status == 'Needs revision') {
+                      if (state.canPropose &&
+                          proposal.canEdit &&
+                          proposal.status == 'Draft') {
                         open(proposal);
-                    } else {
-                      _viewProposal(context, widget.state, proposal);
-                    }
+                      } else {
+                        _viewProposal(context, widget.state, proposal);
+                      }
                     },
                     child: Container(
                       padding: const EdgeInsets.all(16),
@@ -262,6 +268,13 @@ class _ProposalsPageState extends State<ProposalsPage> {
                               ),
                             ),
                           ],
+                          if (proposal.awaitingRequirements) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              '${proposal.deferred.length} pending requirements',
+                              style: const TextStyle(color: orange),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           Row(
                             children: [
@@ -296,7 +309,11 @@ class _ProposalsPageState extends State<ProposalsPage> {
   }
 }
 
-void _viewProposal(BuildContext context, AppState state, Proposal proposal) => showDialog<void>(
+void _viewProposal(
+  BuildContext context,
+  AppState state,
+  Proposal proposal,
+) => showDialog<void>(
   context: context,
   builder: (dialog) => AlertDialog(
     title: Text(proposal.title),
@@ -315,10 +332,11 @@ void _viewProposal(BuildContext context, AppState state, Proposal proposal) => s
           ),
           const SizedBox(height: 16),
           Text(
-            '${proposal.attachments.length} supporting documents attached',
+            '${proposal.attachments.length + proposal.existingAttachments.values.fold(0, (count, names) => count + names.length)} supporting documents attached',
             style: const TextStyle(fontSize: 12, color: muted),
           ),
-          if (proposal.adminFeedback != null && proposal.adminFeedback!.isNotEmpty) ...[
+          if (proposal.adminFeedback != null &&
+              proposal.adminFeedback!.isNotEmpty) ...[
             const SizedBox(height: 16),
             const Text(
               'Administrator feedback:',
@@ -346,7 +364,11 @@ void _viewProposal(BuildContext context, AppState state, Proposal proposal) => s
             const SizedBox(height: 6),
             Text(
               proposal.missingDocuments.join('\n'),
-              style: const TextStyle(fontSize: 12, color: Color(0xFFFF6A6A), height: 1.6),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFFFF6A6A),
+                height: 1.6,
+              ),
             ),
           ],
         ],
@@ -357,14 +379,18 @@ void _viewProposal(BuildContext context, AppState state, Proposal proposal) => s
         onPressed: () => Navigator.pop(dialog),
         child: const Text('Close'),
       ),
-      if (proposal.status == 'Needs revision')
+      if (state.canPropose &&
+          proposal.canEdit &&
+          (proposal.status == 'Needs revision' ||
+              proposal.awaitingRequirements))
         FilledButton(
           onPressed: () {
             Navigator.pop(dialog);
             Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => ProposalEditor(state: state, proposal: proposal),
+                builder: (_) =>
+                    ProposalEditor(state: state, proposal: proposal),
               ),
             );
           },
@@ -387,7 +413,8 @@ class StatusFilter extends StatelessWidget {
       isDense: true,
     ),
     isExpanded: true,
-    itemHeight: null,
+    itemHeight: 56,
+    menuMaxHeight: 360,
     selectedItemBuilder: (context) => [
       for (final s in [
         'All statuses',
@@ -415,7 +442,7 @@ class StatusFilter extends StatelessWidget {
       ])
         DropdownMenuItem(
           value: s,
-          child: Text(displayedStatus(s), style: const TextStyle(fontSize: 14)),
+          child: Text(displayedStatus(s), style: const TextStyle(fontSize: 16)),
         ),
     ],
     onChanged: (value) {
@@ -440,33 +467,46 @@ class ProposalEditor extends StatefulWidget {
 
 class _ProposalEditorState extends State<ProposalEditor> {
   final form = GlobalKey<FormState>();
-  late final draft = widget.proposal ?? Proposal();
+  late var draft = widget.proposal?.copy() ?? Proposal();
   late final title = TextEditingController(text: draft.title);
   late final description = TextEditingController(text: draft.description);
   late final venue = TextEditingController(text: draft.venue);
   late final participants = TextEditingController(text: draft.participants);
+  final revision = TextEditingController();
+  late TimeOfDay? start = draft.startsAt == null
+      ? null
+      : TimeOfDay.fromDateTime(draft.startsAt!);
+  late TimeOfDay? end = draft.endsAt == null
+      ? null
+      : TimeOfDay.fromDateTime(draft.endsAt!);
+  bool busy = false;
+  bool declared = false;
+  Proposal? savedDraft;
+  bool get revising => draft.id != null && draft.status == 'Needs revision';
+  bool get fillingRequirements => draft.id != null && !revising;
   @override
   void dispose() {
-    for (final c in [title, description, venue, participants]) {
+    for (final c in [title, description, venue, participants, revision]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _save(bool submit) {
+  Future<void> _save(bool submit) async {
     if (!widget.state.canPropose) {
       notice(context, 'Only assigned moderators can propose activities.');
       return;
     }
+    if (busy) return;
     if (submit && !form.currentState!.validate()) return;
-    if (submit && draft.missingDocuments.isNotEmpty) {
+    if (submit && draft.id == null && draft.unresolvedDocuments.isNotEmpty) {
       showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: const Text('Required documents missing'),
           content: SingleChildScrollView(
             child: Text(
-              'Upload both document sets before submitting. Budget Proposal is optional.\n\n${draft.missingDocuments.join('\n')}',
+              'Upload each required document or mark it To be followed.\n\n${draft.unresolvedDocuments.join('\n')}',
             ),
           ),
           actions: [
@@ -483,18 +523,153 @@ class _ProposalEditorState extends State<ProposalEditor> {
     draft.description = description.text.trim();
     draft.venue = venue.text.trim();
     draft.participants = participants.text.trim();
-    draft.status = submit ? 'Under review' : 'Draft';
-    if (!widget.state.proposals.contains(draft)) {
-      widget.state.proposals.insert(0, draft);
+    draft.startsAt = _combineTime(start);
+    draft.endsAt = _combineTime(end);
+    if (!submit) {
+      setState(() => busy = true);
+      final error = await widget.state.saveProposalDraft(
+        {
+          'details[title]': draft.title,
+          'details[description]': draft.description,
+          'details[venue]': draft.venue,
+          'details[date]': draft.date?.toIso8601String() ?? '',
+          'details[starts_at]': draft.startsAt?.toIso8601String() ?? '',
+          'details[ends_at]': draft.endsAt?.toIso8601String() ?? '',
+          'details[capacity]': draft.participants,
+          'details[off_campus]': draft.offCampus ? '1' : '0',
+          for (final (index, key) in draft.deferred.indexed)
+            'deferred[$index]': proposalDocumentKeys[key]!,
+        },
+        [
+          for (final entry in draft.attachments.entries)
+            ('documents[${proposalDocumentKeys[entry.key]}]', entry.value.path),
+          for (final file in draft.supportingFiles)
+            ('documents[supporting][]', file.path),
+        ],
+      );
+      if (!mounted) return;
+      setState(() => busy = false);
+      if (error != null) {
+        notice(context, 'Unable to save draft: $error');
+        return;
+      }
+      final saved = widget.state.remoteDraft;
+      if (saved != null) {
+        savedDraft = saved;
+        draft = saved.copy();
+        title.text = draft.title;
+        description.text = draft.description;
+        venue.text = draft.venue;
+        participants.text = draft.participants;
+        start = draft.startsAt == null
+            ? null
+            : TimeOfDay.fromDateTime(draft.startsAt!);
+        end = draft.endsAt == null
+            ? null
+            : TimeOfDay.fromDateTime(draft.endsAt!);
+      }
+      if (!widget.embedded) Navigator.pop(context);
+      notice(context, 'Draft saved to your account.');
+      return;
     }
-    widget.state.update();
-    if (!widget.embedded) Navigator.pop(context);
+    if (!fillingRequirements) {
+      final startsAt = draft.startsAt;
+      final endsAt = draft.endsAt;
+      if (startsAt == null || endsAt == null || !endsAt.isAfter(startsAt)) {
+        notice(context, 'Choose an end time after the start time.');
+        return;
+      }
+      if (!declared) {
+        notice(context, 'Confirm the declaration before submitting.');
+        return;
+      }
+      if (revising && revision.text.trim().length < 10) {
+        notice(context, 'Enter at least 10 characters in the revision note.');
+        return;
+      }
+    }
+    if (fillingRequirements && draft.attachments.isEmpty) {
+      notice(context, 'Attach a pending requirement before submitting.');
+      return;
+    }
+    setState(() => busy = true);
+    final result = await api.submitMobileForm(
+      draft.id == null ? 'proposals' : 'proposals/${draft.id}/revise',
+      {
+        if (!fillingRequirements) ...{
+          'details[title]': draft.title,
+          'details[description]': draft.description,
+          'details[venue]': draft.venue,
+          'details[starts_at]': draft.startsAt!.toIso8601String(),
+          'details[ends_at]': draft.endsAt!.toIso8601String(),
+          'details[capacity]': draft.participants,
+          'details[off_campus]': draft.offCampus ? '1' : '0',
+          'declaration': '1',
+        },
+        if (revising) 'revision': revision.text.trim(),
+        for (final (index, key) in draft.deferred.indexed)
+          'deferred[$index]': proposalDocumentKeys[key]!,
+      },
+      [
+        for (final entry in draft.attachments.entries)
+          ('documents[${proposalDocumentKeys[entry.key]}]', entry.value.path),
+        for (final file in draft.supportingFiles)
+          ('documents[supporting][]', file.path),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => busy = false);
+    final submitted = result.data['proposal'];
+    if (result.error != null || submitted is! Map<String, dynamic>) {
+      notice(
+        context,
+        result.error ?? 'Unable to confirm the proposal. Try again.',
+      );
+      return;
+    }
+    _upsert(Proposal.fromMobile(MobileProposal.fromJson(submitted)));
+    await widget.state.refreshProposals();
+    if (widget.embedded) {
+      setState(() {
+        draft = Proposal();
+        start = end = null;
+        declared = false;
+        for (final controller in [title, description, venue, participants]) {
+          controller.clear();
+        }
+      });
+    } else {
+      Navigator.pop(context);
+    }
     notice(
       context,
-      submit
-          ? 'Proposal saved for review in this preview.'
-          : 'Draft saved for this preview session.',
+      fillingRequirements
+          ? 'Documents submitted.'
+          : 'Proposal submitted for review.',
     );
+  }
+
+  DateTime? _combineTime(TimeOfDay? value) {
+    final date = draft.date;
+    if (date == null || value == null) return null;
+    return DateTime(date.year, date.month, date.day, value.hour, value.minute);
+  }
+
+  void _upsert(Proposal value) {
+    final records = widget.state.proposals;
+    final id = value.id;
+    final previous = savedDraft ?? widget.proposal;
+    final index = id == null
+        ? (previous == null ? -1 : records.indexOf(previous))
+        : records.indexWhere(
+            (proposal) => proposal.id == id || identical(proposal, previous),
+          );
+    if (index == -1) {
+      records.insert(0, value);
+    } else {
+      records[index] = value;
+    }
+    widget.state.update();
   }
 
   Future<void> documents(bool pre) async {
@@ -502,7 +677,11 @@ class _ProposalEditorState extends State<ProposalEditor> {
       context: context,
       isScrollControlled: true,
       showDragHandle: false,
-      builder: (_) => DocumentSheet(proposal: draft, pre: pre),
+      builder: (_) => DocumentSheet(
+        proposal: draft,
+        pre: pre,
+        pendingOnly: fillingRequirements,
+      ),
     );
     if (mounted) setState(() {});
   }
@@ -520,36 +699,92 @@ class _ProposalEditorState extends State<ProposalEditor> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 18),
-            LabeledField(
-              'Event Title',
-              controller: title,
-              hint: 'Enter event Title',
-            ),
-            LabeledField(
-              'Event Description',
-              controller: description,
-              hint: 'Write event description',
-              lines: 5,
-            ),
-            DateField(
-              label: 'Proposed Date',
-              value: draft.date,
-              futureOnly: true,
-              onChanged: (value) => setState(() => draft.date = value),
-            ),
-            LabeledField('Venue', controller: venue, hint: 'Enter venue'),
-            LabeledField(
-              'Expected Participants',
-              controller: participants,
-              hint: 'Enter expected number of participants',
-              number: true,
-            ),
-            UploadButton(
-              label: 'Upload files',
-              showHint: false,
-              value: draft.extra,
-              onChanged: (value) => setState(() => draft.extra = value),
-            ),
+            if (fillingRequirements)
+              Text(draft.title, style: const TextStyle(fontSize: 16))
+            else ...[
+              LabeledField(
+                'Event Title',
+                controller: title,
+                hint: 'Enter event Title',
+              ),
+              LabeledField(
+                'Event Description',
+                controller: description,
+                hint: 'Write event description',
+                lines: 5,
+              ),
+              DateField(
+                label: 'Proposed Date',
+                value: draft.date,
+                futureOnly: true,
+                allowPast: revising,
+                onChanged: (value) => setState(() => draft.date = value),
+              ),
+              for (final (label, value, isStart) in [
+                ('Start time', start, true),
+                ('End time', end, false),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final selected = await showTimePicker(
+                              context: context,
+                              initialTime:
+                                  value ?? const TimeOfDay(hour: 8, minute: 0),
+                            );
+                            if (selected == null || !mounted) return;
+                            setState(() {
+                              if (isStart) {
+                                start = selected;
+                              } else {
+                                end = selected;
+                              }
+                            });
+                          },
+                    icon: const Icon(Icons.schedule),
+                    label: Text(
+                      '$label *  ${value?.format(context) ?? 'Select time'}',
+                    ),
+                  ),
+                ),
+              LabeledField('Venue', controller: venue, hint: 'Enter venue'),
+              LabeledField(
+                'Expected Participants',
+                controller: participants,
+                hint: 'Enter expected number of participants',
+                number: true,
+              ),
+              CheckboxListTile(
+                title: const Text('Off-campus activity'),
+                value: draft.offCampus,
+                onChanged: busy
+                    ? null
+                    : (value) =>
+                          setState(() => draft.offCampus = value ?? false),
+                contentPadding: EdgeInsets.zero,
+              ),
+              if (revising)
+                LabeledField('Revision note', controller: revision, lines: 3),
+            ],
+            if (!fillingRequirements) ...[
+              const SizedBox(height: 10),
+              const Text('Additional supporting files'),
+              for (final name
+                  in draft.existingAttachments['supporting'] ??
+                      const <String>[])
+                Text(name, style: const TextStyle(color: muted)),
+              SupportingFiles(
+                files: draft.supportingFiles,
+                onChanged: (values) => setState(() {
+                  draft.supportingFiles
+                    ..clear()
+                    ..addAll(values);
+                }),
+              ),
+            ],
           ],
         ),
       ),
@@ -558,7 +793,7 @@ class _ProposalEditorState extends State<ProposalEditor> {
         children: [
           Expanded(
             child: FilledButton(
-              onPressed: () => documents(true),
+              onPressed: busy ? null : () => documents(true),
               style: FilledButton.styleFrom(
                 backgroundColor: purple,
                 minimumSize: const Size(40, 58),
@@ -573,7 +808,7 @@ class _ProposalEditorState extends State<ProposalEditor> {
           const SizedBox(width: 10),
           Expanded(
             child: FilledButton(
-              onPressed: () => documents(false),
+              onPressed: busy ? null : () => documents(false),
               style: FilledButton.styleFrom(
                 backgroundColor: purple,
                 minimumSize: const Size(40, 58),
@@ -587,32 +822,52 @@ class _ProposalEditorState extends State<ProposalEditor> {
           ),
         ],
       ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 18),
-        child: Text(
-          'Your proposal will be sent to the Student Leadership Unit Head for reviews',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: muted, fontSize: 12, height: 1.6),
+      if (!fillingRequirements) ...[
+        CheckboxListTile(
+          title: const Text(
+            'I confirm this proposal and its documents are accurate. *',
+          ),
+          value: declared,
+          onChanged: busy
+              ? null
+              : (value) => setState(() => declared = value ?? false),
+          contentPadding: EdgeInsets.zero,
         ),
-      ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Text(
+            'Your proposal will be sent to the Student Leadership Unit Head for reviews',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: muted, fontSize: 12, height: 1.6),
+          ),
+        ),
+      ],
       Row(
         children: [
-          Expanded(
-            child: FilledButton(
-              onPressed: () => _save(false),
-              style: FilledButton.styleFrom(
-                backgroundColor: purple,
-                minimumSize: const Size(40, 44),
+          if (draft.id == null) ...[
+            Expanded(
+              child: FilledButton(
+                onPressed: busy ? null : () => _save(false),
+                style: FilledButton.styleFrom(
+                  backgroundColor: purple,
+                  minimumSize: const Size(40, 44),
+                ),
+                child: const Text('Save Draft'),
               ),
-              child: const Text('Save Draft'),
             ),
-          ),
-          const SizedBox(width: 12),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: FilledButton(
-              onPressed: () => _save(true),
+              onPressed: busy ? null : () => _save(true),
               style: FilledButton.styleFrom(minimumSize: const Size(40, 44)),
-              child: const Text('Submit Proposal'),
+              child: Text(
+                busy
+                    ? 'Submitting…'
+                    : (fillingRequirements
+                          ? 'Submit Documents'
+                          : 'Submit Proposal'),
+              ),
             ),
           ),
         ],
@@ -648,10 +903,12 @@ class DateField extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.futureOnly = false,
+    this.allowPast = false,
   });
   final String label;
   final DateTime? value;
   final bool futureOnly;
+  final bool allowPast;
   final ValueChanged<DateTime> onChanged;
   @override
   Widget build(BuildContext context) => Padding(
@@ -659,7 +916,23 @@ class DateField extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              TextSpan(
+                text: ' *',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.red,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
         TextFormField(
           key: ValueKey('$label$value'),
@@ -675,7 +948,7 @@ class DateField extends StatelessWidget {
           validator: (_) => value == null ? '$label is required' : null,
           onTap: () async {
             final now = DateUtils.dateOnly(DateTime.now());
-            final first = futureOnly ? now : DateTime(2000);
+            final first = futureOnly && !allowPast ? now : DateTime(2000);
             final last = futureOnly ? DateTime(now.year + 5) : now;
             final initial =
                 value == null || value!.isBefore(first) || value!.isAfter(last)
@@ -703,11 +976,13 @@ class UploadButton extends StatefulWidget {
     required this.onChanged,
     this.showHint = true,
     this.attachmentStyle = false,
+    this.imagesOnly = false,
   });
   final String label;
   final Attachment? value;
   final bool showHint;
   final bool attachmentStyle;
+  final bool imagesOnly;
   final ValueChanged<Attachment?> onChanged;
   @override
   State<UploadButton> createState() => _UploadButtonState();
@@ -718,7 +993,7 @@ class _UploadButtonState extends State<UploadButton> {
   Future<void> pick() async {
     setState(() => busy = true);
     try {
-      final file = await DeviceMedia.pick();
+      final file = await DeviceMedia.pick(imagesOnly: widget.imagesOnly);
       if (mounted && file != null) widget.onChanged(file);
     } on PlatformException catch (error) {
       if (mounted) {
@@ -818,15 +1093,59 @@ class _UploadButtonState extends State<UploadButton> {
   );
 }
 
+class SupportingFiles extends StatelessWidget {
+  const SupportingFiles({
+    super.key,
+    required this.files,
+    required this.onChanged,
+  });
+
+  final List<Attachment> files;
+  final ValueChanged<List<Attachment>> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, file) in files.indexed)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.attach_file),
+          title: Text(file.name),
+          trailing: IconButton(
+            tooltip: 'Remove ${file.name}',
+            icon: const Icon(Icons.close),
+            onPressed: () => onChanged([...files]..removeAt(index)),
+          ),
+        ),
+      UploadButton(
+        label: files.isEmpty ? 'Attach file' : 'Attach another file',
+        value: null,
+        onChanged: (file) {
+          if (file != null) onChanged([...files, file]);
+        },
+      ),
+    ],
+  );
+}
+
 class DocumentSheet extends StatefulWidget {
-  const DocumentSheet({super.key, required this.proposal, required this.pre});
+  const DocumentSheet({
+    super.key,
+    required this.proposal,
+    required this.pre,
+    this.pendingOnly = false,
+  });
   final Proposal proposal;
   final bool pre;
+  final bool pendingOnly;
   @override
   State<DocumentSheet> createState() => _DocumentSheetState();
 }
 
 class _DocumentSheetState extends State<DocumentSheet> {
+  String _documentKey(String name) => '${widget.pre ? 'pre' : 'post'}:$name';
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: SizedBox(
@@ -845,54 +1164,101 @@ class _DocumentSheetState extends State<DocumentSheet> {
               child: ListView(
                 children: [
                   for (final name in widget.pre ? preDocuments : postDocuments)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF151127),
-                        borderRadius: BorderRadius.circular(17),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$name${name == 'Budget Proposal' ? ' (optional)' : ''}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 10),
-                          UploadButton(
-                            label: 'Upload files',
-                            value: widget
-                                .proposal
-                                .attachments['${widget.pre ? 'pre' : 'post'}:$name'],
-                            onChanged: (value) => setState(() {
-                              final key =
-                                  '${widget.pre ? 'pre' : 'post'}:$name';
-                              if (value == null) {
-                                widget.proposal.attachments.remove(key);
-                              } else {
-                                widget.proposal.attachments[key] = value;
-                              }
-                            }),
-                          ),
-                          if ((widget.pre && name == 'Budget Proposal') ||
-                              (!widget.pre && name == 'Attendance Sheet')) ...[
-                            const SizedBox(height: 8),
-                            const Text(
-                              'for activities conducted outside the school/university',
-                              style: TextStyle(color: muted, fontSize: 11),
+                    if (!widget.pendingOnly ||
+                        widget.proposal.deferred.contains(_documentKey(name)) ||
+                        widget.proposal.attachments.containsKey(
+                          _documentKey(name),
+                        ))
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF151127),
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                text: name,
+                                children: [
+                                  if (name == 'Budget Proposal')
+                                    const TextSpan(text: ' (optional)')
+                                  else
+                                    const TextSpan(
+                                      text: ' *',
+                                      style: TextStyle(color: Colors.red),
+                                    ),
+                                ],
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ],
-                          if (name == 'CMO No. 63') ...[
-                            const SizedBox(height: 8),
-                            const Text(
-                              '(CHED Memorandum Order No. 63)',
-                              style: TextStyle(color: muted, fontSize: 11),
+                            const SizedBox(height: 10),
+                            for (final existing
+                                in widget
+                                        .proposal
+                                        .existingAttachments[_documentKey(
+                                      name,
+                                    )] ??
+                                    const <String>[])
+                              Text(
+                                'Current file: $existing',
+                                style: const TextStyle(color: muted),
+                              ),
+                            UploadButton(
+                              label: 'Upload files',
+                              value: widget
+                                  .proposal
+                                  .attachments[_documentKey(name)],
+                              onChanged: (value) => setState(() {
+                                final key = _documentKey(name);
+                                widget.proposal.setDocument(key, value);
+                                if (value == null && widget.pendingOnly)
+                                  widget.proposal.deferred.add(key);
+                              }),
                             ),
+                            if (name != 'Budget Proposal' &&
+                                !widget.pendingOnly &&
+                                !widget.proposal.hasDocument(
+                                  _documentKey(name),
+                                ))
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('To be followed'),
+                                value: widget.proposal.deferred.contains(
+                                  _documentKey(name),
+                                ),
+                                onChanged: (value) => setState(() {
+                                  final key = _documentKey(name);
+                                  if (value == true) {
+                                    widget.proposal.deferred.add(key);
+                                  } else {
+                                    widget.proposal.deferred.remove(key);
+                                  }
+                                }),
+                              ),
+                            if ((widget.pre && name == 'Budget Proposal') ||
+                                (!widget.pre &&
+                                    name == 'Attendance Sheet')) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                'for activities conducted outside the school/university',
+                                style: TextStyle(color: muted, fontSize: 11),
+                              ),
+                            ],
+                            if (name == 'CMO No. 63') ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                '(CHED Memorandum Order No. 63)',
+                                style: TextStyle(color: muted, fontSize: 11),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
                 ],
               ),
             ),

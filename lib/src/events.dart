@@ -30,10 +30,13 @@ class _EventsPageState extends State<EventsPage> {
   List<Event> get ongoingEvents {
     final today = DateTime.now();
     return state.events
-        .where((e) =>
-            e.date.year == today.year &&
-            e.date.month == today.month &&
-            e.date.day == today.day)
+        .where(
+          (e) => e.remote
+              ? e.registered &&
+                    (DateUtils.isSameDay(e.date, today) ||
+                        (e.timeOut != null && !e.submitted))
+              : DateUtils.isSameDay(e.date, today),
+        )
         .toList();
   }
 
@@ -74,13 +77,16 @@ class _EventsPageState extends State<EventsPage> {
     builder: (context, _) => ListView(
       key: const ValueKey('events-list'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
-        children: [
+      children: [
         if (ongoingEvents.isNotEmpty)
-          AttendanceCard(event: ongoingEvents.first, state: state)
+          for (final event in ongoingEvents)
+            AttendanceCard(key: ValueKey(event.id), event: event, state: state)
         else
           const Center(
-            child: Text('No ongoing events today',
-                style: TextStyle(fontSize: 12, color: muted)),
+            child: Text(
+              'No ongoing events today',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
           ),
         const SizedBox(height: 12),
         AppCard(
@@ -104,15 +110,19 @@ class _EventsPageState extends State<EventsPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              if (state.events.length > 1) eventSection(state.events[1]),
-              for (final event in state.events.skip(2).take(2))
+              if (state.events.isEmpty)
+                const Text(
+                  'No events available.',
+                  style: TextStyle(color: muted),
+                ),
+              for (final event in state.events)
                 Padding(
                   padding: const EdgeInsets.only(top: 18),
                   child: eventSection(event),
                 ),
               const SizedBox(height: 18),
               // Keep the supplied campaign artwork intact; expose its copy to accessibility.
-              if (state.events.isNotEmpty)
+              if (state.events.isNotEmpty && !state.events.last.remote)
                 Semantics(
                   label:
                       'FEATURED EVENT. ${state.events.last.title}. ${state.events.last.description} +${state.events.last.points} points.',
@@ -143,7 +153,6 @@ class _EventsPageState extends State<EventsPage> {
                     ),
                   ),
                 ),
-              if (state.events.isNotEmpty) detailsFor(state.events.last),
             ],
           ),
         ),
@@ -437,13 +446,37 @@ class _EventDetails extends StatelessWidget {
                 event.registered ? Icons.check_circle_outline : Icons.add,
                 size: 20,
               ),
-              onPressed: event.registered
+              onPressed: event.registered || event.registering
                   ? null
-                  : () {
-                      event.registered = true;
+                  : () async {
+                      if (!event.remote) {
+                        event.registered = true;
+                        state.update();
+                        return;
+                      }
+                      event.registering = true;
                       state.update();
+                      final result = await api.submitMobileForm(
+                        'events/${event.id}',
+                        {'action': 'join'},
+                        const [],
+                      );
+                      event.registering = false;
+                      if (result.data['attendance']
+                          case final Map<String, dynamic> attendance) {
+                        event.applyAttendance(attendance);
+                      }
+                      state.update();
+                      if (context.mounted && result.error != null)
+                        notice(context, result.error!);
                     },
-              label: Text(event.registered ? 'Registered' : 'Register now'),
+              label: Text(
+                event.registering
+                    ? 'Registering…'
+                    : event.registered
+                    ? 'Registered'
+                    : 'Register now',
+              ),
             ),
           ],
         ),
@@ -476,105 +509,46 @@ class _AttendanceCardState extends State<AttendanceCard> {
 
   Future<void> capture(bool timeIn) async {
     if (busy) return;
+    final event = widget.event;
     setState(() => busy = true);
     try {
-      // Capture GPS location (required by backend for attendance validation).
-      Position? position;
-      try {
-        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-        if (!serviceEnabled) {
-          if (!mounted) return;
-          notice(
-            context,
-            'Location services are disabled. Enable location in device settings and try again.',
-          );
-          setState(() => busy = false);
-          return;
-        }
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-          if (permission == LocationPermission.denied) {
-            if (!mounted) return;
-            notice(
-              context,
-              'Location permission is required for attendance. Grant it in device settings and try again.',
-            );
-            setState(() => busy = false);
-            return;
-          }
-        }
-        if (permission == LocationPermission.deniedForever) {
-          if (!mounted) return;
-          notice(
-            context,
-            'Location permission is permanently denied. Enable it in app settings to record attendance.',
-          );
-          setState(() => busy = false);
-          return;
-        }
-        position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 15),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        notice(
-          context,
-          'Unable to get location. Enable location and try again.',
-        );
-        setState(() => busy = false);
-        return;
-      }
+      final position = event.remote ? await _attendanceLocation() : null;
+      if (!mounted || (event.remote && position == null)) return;
 
-      final photo = await DeviceMedia.pick(photo: true);
-      if (!mounted || photo == null) return;
-      final event = widget.event;
-      setState(() {
-        if (timeIn) {
-          event.timeInPhoto = photo;
-          event.timeIn = DateTime.now();
-        } else {
-          event.timeOutPhoto = photo;
-          event.timeOut = DateTime.now();
-        }
-      });
-      widget.state.update();
-      // Submit attendance evidence to backend with GPS location.
-      final clockError = await api.clock(
-        action: timeIn ? 'in' : 'out',
-        photoPath: photo.path,
-        lat: position.latitude,
-        lng: position.longitude,
-        accuracy: position.accuracy,
+      final photo = await DeviceMedia.pick(
+        photo: true,
+        watermark: [timeIn ? 'TIME IN' : 'TIME OUT'],
       );
-      if (!mounted) return;
-      if (clockError == null) {
-        notice(context, timeIn ? 'Time-in submitted.' : 'Time-out submitted.');
-      } else if (clockError.contains('Confirm your Student ID')) {
-        final confirmed = await _confirmStudentIdDialog();
+      if (!mounted || photo == null) return;
+      if (position != null) {
+        final result = await api.submitMobileForm(
+          'events/${event.id}',
+          {
+            'action': timeIn ? 'in' : 'out',
+            'latitude': position.latitude.toString(),
+            'longitude': position.longitude.toString(),
+            'location_accuracy': position.accuracy.toString(),
+          },
+          [('photo', photo.path)],
+        );
         if (!mounted) return;
-        if (confirmed) {
-          // Retry once after confirming student ID.
-          final retryError = await api.clock(
-            action: timeIn ? 'in' : 'out',
-            photoPath: photo.path,
-            lat: position.latitude,
-            lng: position.longitude,
-            accuracy: position.accuracy,
-          );
-          if (!mounted) return;
-          if (retryError == null) {
-            notice(context, timeIn ? 'Time-in submitted.' : 'Time-out submitted.');
-          } else {
-            notice(context, timeIn ? 'Time-in failed: $retryError' : 'Time-out failed: $retryError');
-          }
-        } else {
-          notice(context, 'Student ID confirmation was cancelled.');
+        final attendance = result.data['attendance'];
+        if (result.error != null || attendance is! Map<String, dynamic>) {
+          notice(context, result.error ?? 'Unable to confirm attendance.');
+          return;
         }
-      } else {
-        notice(context, timeIn ? 'Time-in failed: $clockError' : 'Time-out failed: $clockError');
+        event.applyAttendance(attendance);
       }
+      if (!mounted) return;
+      if (timeIn) {
+        event.timeInPhoto = photo;
+        event.timeIn ??= DateTime.now();
+      } else {
+        event.timeOutPhoto = photo;
+        event.timeOut ??= DateTime.now();
+      }
+      widget.state.update();
+      notice(context, timeIn ? 'Time-in recorded.' : 'Time-out recorded.');
     } on PlatformException catch (error) {
       if (mounted) {
         notice(
@@ -587,65 +561,68 @@ class _AttendanceCardState extends State<AttendanceCard> {
     }
   }
 
-  /// Shows a dialog asking the user to confirm their Student ID before
-  /// attendance can be recorded. Returns true if the user confirmed successfully.
-  Future<bool> _confirmStudentIdDialog() async {
-    final controller = TextEditingController();
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setState) => AlertDialog(
-          title: const Text('Confirm Student ID'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Your Student ID must be confirmed before recording attendance.',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                key: const ValueKey('student-id-field'),
-                decoration: const InputDecoration(
-                  labelText: 'Student ID',
-                  border: OutlineInputBorder(),
-                ),
-                maxLength: 40,
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                controller.dispose();
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: controller.text.isEmpty
-                  ? null
-                  : () async {
-                      final id = controller.text.trim();
-                      final error = await api.confirmStudentId(id);
-                      if (!mounted) return;
-                      if (error == null) {
-                        controller.dispose();
-                        Navigator.pop(dialogContext, true);
-                      } else {
-                        notice(context, 'Confirm failed: $error');
-                      }
-                    },
-              child: const Text('Confirm'),
-            ),
-          ],
-        ),
-      ),
-    );
-    return result == true;
+  Future<Position?> _attendanceLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (mounted)
+          notice(context, 'Enable location services to record attendance.');
+        return null;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (mounted)
+          notice(context, 'Enable location permission to record attendance.');
+        return null;
+      }
+      return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 15),
+      );
+    } catch (_) {
+      if (mounted) notice(context, 'Unable to get your location. Try again.');
+      return null;
+    }
+  }
+
+  Future<void> _submitReflection() async {
+    final event = widget.event;
+    final answer = reflection.text.trim();
+    if (!(event.hasTimeInPhoto || event.timeInPhoto != null) ||
+        !(event.hasTimeOutPhoto || event.timeOutPhoto != null) ||
+        answer.isEmpty) {
+      notice(
+        context,
+        'Add both attendance photos and your reflection before submitting.',
+      );
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      if (event.remote) {
+        final result = await api.submitMobileForm('events/${event.id}', {
+          'action': 'reflection',
+          'reflection': answer,
+        }, const []);
+        if (!mounted) return;
+        final attendance = result.data['attendance'];
+        if (result.error != null || attendance is! Map<String, dynamic>) {
+          notice(context, result.error ?? 'Unable to confirm the reflection.');
+          return;
+        }
+        event.applyAttendance(attendance);
+      } else {
+        event.reflection = answer;
+        event.submitted = true;
+      }
+      widget.state.update();
+      notice(context, 'Attendance submitted for review.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
@@ -732,39 +709,17 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ),
           const SizedBox(height: 34),
           if (event.submitted)
-            const Center(child: StatusChip('Under review'))
+            Center(
+              child: StatusChip(
+                event.attendanceStatus == 'approved'
+                    ? 'Approved'
+                    : 'Under review',
+              ),
+            )
           else
             Center(
               child: FilledButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        if (event.timeInPhoto == null ||
-                            event.timeOutPhoto == null ||
-                            reflection.text.trim().isEmpty) {
-                          notice(
-                            context,
-                            'Add both attendance photos and your reflection before submitting.',
-                          );
-                          return;
-                        }
-                        event.reflection = reflection.text.trim();
-                        event.submitted = true;
-                        setState(() {});
-                        widget.state.update();
-                        // Submit journal to backend.
-                        final journalOk = await api.journal(
-                          assignmentId: event.id,
-                          module: 'module_1',
-                          answer: reflection.text.trim(),
-                        );
-                        if (!mounted) return;
-                        if (journalOk) {
-                          notice(context, 'Attendance submitted for review.');
-                        } else {
-                          notice(context, 'Attendance saved locally; server submit failed.');
-                        }
-                      },
+                onPressed: busy ? null : _submitReflection,
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF00AE00),
                   minimumSize: const Size(130, 44),
@@ -787,8 +742,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
     final event = widget.event;
     final photo = timeIn ? event.timeInPhoto : event.timeOutPhoto;
     final time = timeIn ? event.timeIn : event.timeOut;
+    final proofSaved = timeIn ? event.hasTimeInPhoto : event.hasTimeOutPhoto;
     void takePhoto() {
-      if (!timeIn && event.timeInPhoto == null) {
+      if (!timeIn && !event.hasTimeInPhoto && event.timeInPhoto == null) {
         notice(context, 'Capture your time-in photo first.');
         return;
       }
@@ -804,14 +760,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  time == null ? 'March 18, 2026' : dateLabel(time),
+                  time == null ? 'Not recorded' : dateLabel(time),
                   style: const TextStyle(fontSize: 14),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  time == null
-                      ? (timeIn ? '8:00 AM' : '4:00 PM')
-                      : clockLabel(time),
+                  time == null ? '—' : clockLabel(time),
                   style: const TextStyle(
                     fontSize: 30,
                     height: 1.1,
@@ -830,7 +784,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   height: 44,
                   width: 130,
                   child: FilledButton(
-                    onPressed: busy || event.submitted ? null : takePhoto,
+                    onPressed: busy || event.submitted || proofSaved
+                        ? null
+                        : takePhoto,
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF858585),
                       padding: EdgeInsets.zero,
@@ -839,9 +795,11 @@ class _AttendanceCardState extends State<AttendanceCard> {
                       ),
                     ),
                     child: photo == null
-                        ? const Icon(
-                            Icons.camera_alt_outlined,
-                            color: Color(0xFF282828),
+                        ? Icon(
+                            proofSaved
+                                ? Icons.check_circle_outline
+                                : Icons.camera_alt_outlined,
+                            color: const Color(0xFF282828),
                             size: 26,
                           )
                         : ClipRRect(
@@ -859,7 +817,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 SizedBox(
                   width: 130,
                   child: FilledButton(
-                    onPressed: busy || event.submitted ? null : takePhoto,
+                    onPressed: busy || event.submitted || proofSaved
+                        ? null
+                        : takePhoto,
                     style: FilledButton.styleFrom(
                       backgroundColor: timeIn
                           ? const Color(0xFF008900)

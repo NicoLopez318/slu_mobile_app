@@ -1,4 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+import 'avatar_url.dart';
 
 const navy = Color(0xFF0B101F);
 const panel = Color(0xFF070E1E);
@@ -9,6 +13,21 @@ const blue = Color(0xFF0788FF);
 const linkBlue = Color(0xFF75B8FF);
 const purple = Color(0xFF202A3B);
 const green = Color(0xFF00C527);
+
+String initialsForName(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  final selected = parts.length == 1
+      ? [parts.first]
+      : [parts.first, parts.last];
+  return selected
+      .map((part) => String.fromCharCode(part.runes.first).toUpperCase())
+      .join();
+}
 
 final appTheme = ThemeData(
   fontFamily: 'Poppins',
@@ -306,10 +325,12 @@ class Avatar extends StatelessWidget {
     this.name = '',
     this.size = 44,
     this.organization = false,
+    this.imageUrl,
   });
   final String name;
   final double size;
   final bool organization;
+  final String? imageUrl;
   String get artwork {
     if (organization) {
       if (name.toLowerCase().contains('funtime')) return 'funtime';
@@ -329,9 +350,38 @@ class Avatar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ClipOval(
-    child: UiArt(artwork, width: size, height: size, fit: BoxFit.cover),
-  );
+  Widget build(BuildContext context) {
+    final url = organization ? null : resolveAvatarUrl(imageUrl, apiBaseUrl);
+    final fallback = organization
+        ? UiArt(artwork, width: size, height: size, fit: BoxFit.cover)
+        : Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            color: const Color(0xFF26344A),
+            child: Text(
+              initialsForName(name),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: size * .36,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+    return ClipOval(
+      child: url == null || url.isEmpty || organization
+          ? fallback
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+                  wasSynchronouslyLoaded || frame != null ? child : fallback,
+              errorBuilder: (context, error, stackTrace) => fallback,
+            ),
+    );
+  }
 }
 
 class Medal extends StatelessWidget {
@@ -409,23 +459,51 @@ class LabeledField extends StatelessWidget {
     this.lines = 1,
     this.number = false,
     this.required = true,
+    this.uppercase = false,
+    this.maxLength,
   });
   final String label;
   final TextEditingController controller;
   final String? hint;
   final int lines;
   final bool number, required;
+  final bool uppercase;
+  final int? maxLength;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (required)
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: label,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                TextSpan(
+                  text: ' *',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.red,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           maxLines: lines,
+          maxLength: maxLength,
+          inputFormatters: uppercase ? const [UppercaseTextFormatter()] : null,
+          textCapitalization: uppercase
+              ? TextCapitalization.characters
+              : TextCapitalization.sentences,
           style: const TextStyle(fontSize: 14, height: 1.3),
           keyboardType: number ? TextInputType.number : null,
           decoration: InputDecoration(
@@ -446,6 +524,30 @@ class LabeledField extends StatelessWidget {
       ],
     ),
   );
+}
+
+class UppercaseTextFormatter extends TextInputFormatter {
+  const UppercaseTextFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (!newValue.composing.isCollapsed) return newValue;
+    final uppercase = newValue.text.toUpperCase();
+    if (uppercase == newValue.text) return newValue;
+    int capitalizedOffset(int offset) => offset < 0
+        ? offset
+        : newValue.text.substring(0, offset).toUpperCase().length;
+    return newValue.copyWith(
+      text: uppercase,
+      selection: newValue.selection.copyWith(
+        baseOffset: capitalizedOffset(newValue.selection.baseOffset),
+        extentOffset: capitalizedOffset(newValue.selection.extentOffset),
+      ),
+    );
+  }
 }
 
 String displayedStatus(String value) => switch (value) {

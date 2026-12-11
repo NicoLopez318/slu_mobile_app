@@ -101,9 +101,7 @@ class _AuthScreenState extends State<AuthScreen> {
           await _verifyChallenge();
         } else if (!result.emailVerified) {
           Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => const EmailVerifyScreen(),
-            ),
+            MaterialPageRoute<void>(builder: (_) => const EmailVerifyScreen()),
           );
         } else {
           _openApp();
@@ -140,9 +138,7 @@ class _AuthScreenState extends State<AuthScreen> {
       await _saveRememberMe();
       if (!result.emailVerified) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => const EmailVerifyScreen(),
-          ),
+          MaterialPageRoute<void>(builder: (_) => const EmailVerifyScreen()),
         );
       } else {
         _openApp();
@@ -158,7 +154,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _openApp() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const AppShell()),
+      MaterialPageRoute<void>(
+        builder: (_) => const AppShell(authenticated: true),
+      ),
     );
   }
 
@@ -188,7 +186,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   autofocus: true,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  decoration: const InputDecoration(labelText: 'Code'),
+                  decoration: const InputDecoration(labelText: 'Code *'),
                   validator: (value) {
                     if ((value ?? '').trim().length != 6) {
                       return 'Enter the 6-digit code';
@@ -285,7 +283,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     controller: email,
                     keyboardType: TextInputType.emailAddress,
                     autofocus: true,
-                    decoration: const InputDecoration(labelText: 'Email'),
+                    decoration: const InputDecoration(labelText: 'Email *'),
                     validator: _validateEmail,
                   ),
                 ] else ...[
@@ -379,9 +377,26 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: label,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                TextSpan(
+                  text: ' *',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.red,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 7),
           TextFormField(
@@ -774,9 +789,13 @@ class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
     if (!mounted) return;
     setState(() => busy = false);
     if (result.ok) {
-      setState(() => _message = 'Verification email sent. Please check your inbox.');
+      setState(
+        () => _message = 'Verification email sent. Please check your inbox.',
+      );
     } else {
-      setState(() => _error = result.error ?? 'Unable to resend verification email.');
+      setState(
+        () => _error = result.error ?? 'Unable to resend verification email.',
+      );
     }
   }
 
@@ -835,9 +854,13 @@ class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF6A00).withValues(alpha: .15),
+                              color: const Color(0xFFFF6A00)
+                                  .withValues(alpha: .15),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFFF6A00).withValues(alpha: .4)),
+                              border: Border.all(
+                                color: const Color(0xFFFF6A00)
+                                    .withValues(alpha: .4),
+                              ),
                             ),
                             child: Text(
                               _message!,
@@ -877,7 +900,9 @@ class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Text('Resend Verification Email'),
                       ),

@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'model.dart';
 import 'api.dart';
+import 'leadership.dart';
+import 'proposals.dart';
 import 'style.dart';
 
 class OrganizationPage extends StatefulWidget {
@@ -16,267 +18,696 @@ class OrganizationPage extends StatefulWidget {
 
 class _OrganizationPageState extends State<OrganizationPage> {
   bool members = false;
+  bool browsingOrganizations = false;
+  bool browsePostsLoading = false;
+  MobileOrganization? selectedBrowseOrganization;
+  List<Post> browsePosts = const [];
+  String? browsePostsError;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.only(top: 5, bottom: 30),
-    children: [
-      AppCard(
-        padding: const EdgeInsets.fromLTRB(5, 15, 5, 18),
-        child: Column(
-          children: [
-            const UiArt(
-              'organization-banner',
-              width: double.infinity,
-              height: 142,
-              fit: BoxFit.cover,
-            ),
-            const SizedBox(height: 10),
-            Avatar(name: widget.state.profile?.organization ?? '', organization: true, size: 66),
-            const SizedBox(height: 16),
-            Text(
-              widget.state.profile?.organization ?? '',
-              style: TextStyle(
-                fontFamily: 'Roboto',
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '${widget.state.remoteOrganizations.isNotEmpty ? widget.state.remoteOrganizations.first.memberCount : 0} members   ·   Level ${levelFromXp(widget.state.profile?.xp ?? 0)}   ·   ${widget.state.profile?.xp ?? 0} pts',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Roboto',
-                color: Color(0xFFAAB2C4),
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              widget.state.profile?.organizationDescription != null && widget.state.profile!.organizationDescription!.isNotEmpty
-                  ? widget.state.profile!.organizationDescription!
-                  : '',
-              style: TextStyle(
-                fontFamily: 'Roboto',
-                fontWeight: FontWeight.w700,
-                fontSize: 17,
-              ),
-            ),
-            if (widget.state.profile?.organization != null &&
-                widget.state.profile!.organization!.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton(
-                  onPressed: () => _editOrganizationDetails(context),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: purple,
-                    side: BorderSide(color: purple),
-                  ),
-                  child: const Text('Edit Details',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                ),
-              ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _OrganizationTab(
-                    label: 'Achievements',
-                    selected: !members,
-                    onTap: () => setState(() => members = false),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _OrganizationTab(
-                    label: 'Members',
-                    selected: members,
-                    onTap: () => setState(() => members = true),
-                  ),
-                ),
-              ],
-            ),
-            if (!members) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: () => composePost(context, widget.state),
-                  icon: const Icon(Icons.add, size: 20),
-                  label: const Text('Post'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: purple,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      const Divider(height: 1, color: border),
-      if (members) ...[
-        const SizedBox(height: 20),
-        for (final member in widget.state.members)
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              vertical: 14,
-              horizontal: 25,
-            ),
-            leading: Avatar(name: member.name, size: 40),
-            title: Text(
-              member.name,
-              style: const TextStyle(fontFamily: 'Roboto', fontSize: 14),
-            ),
-            subtitle: Text(
-              member.role,
-              style: const TextStyle(
-                fontFamily: 'Roboto',
-                color: muted,
-                fontSize: 12,
-              ),
-            ),
-            trailing: IconButton(
-              tooltip: 'View member',
-              icon: const Icon(
-                Icons.visibility_outlined,
-                color: muted,
-                size: 24,
-              ),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (dialog) => AlertDialog(
-                  title: Text(member.name),
-                  content: Text(
-                    '${member.role}\n${widget.state.profile?.organization ?? ''}${member.moderator ? '\nModerator' : ''}',
-                  ),
-                  actions: [
-                    if (widget.state.president)
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(dialog);
-                          manageMembers(context, widget.state);
-                        },
-                        child: const Text('Manage members'),
-                      ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ] else ...[
-        const SizedBox(height: 14),
-        for (final post in widget.state.posts)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 12, 10),
-            child: PostCard(post: post, state: widget.state),
-          ),
-      ],
-    ],
-  );
-  Future<void> _editOrganizationDetails(BuildContext context) async {
+  Widget build(BuildContext context) {
     final profile = widget.state.profile;
-    if (profile == null || profile.organization == null) return;
-    final descriptionCtrl = TextEditingController(text: profile.organizationDescription ?? '');
-    final biographyCtrl = TextEditingController();
-    Attachment? image;
-    Attachment? banner;
-    bool busy = false;
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit Organization Details'),
-        content: SizedBox(
-          width: 340,
+    final organization = widget.state.organizationProfile;
+    if (profile != null && (profile.organization?.isEmpty ?? true)) {
+      return _organizationBrowser(context, profile);
+    }
+    if (browsingOrganizations) {
+      return _organizationBrowser(context, profile);
+    }
+    final name = organization?.name ?? profile?.organization ?? '';
+    final description =
+        organization?.description ?? profile?.organizationDescription ?? '';
+    return ListView(
+      padding: const EdgeInsets.only(top: 5, bottom: 30),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(5, 15, 5, 18),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: descriptionCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  border: OutlineInputBorder(),
+              if (organization?.banner case final String banner
+                  when banner.isNotEmpty)
+                Image.network(
+                  Uri.parse(apiBaseUrl).resolve(banner).toString(),
+                  width: double.infinity,
+                  height: 142,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const _OrganizationBanner(),
+                )
+              else
+                const _OrganizationBanner(),
+              const SizedBox(height: 10),
+              if (organization?.logo case final String logo
+                  when logo.isNotEmpty)
+                ClipOval(
+                  child: Image.network(
+                    Uri.parse(apiBaseUrl).resolve(logo).toString(),
+                    width: 66,
+                    height: 66,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        Avatar(name: name, organization: true, size: 66),
+                  ),
+                )
+              else
+                Avatar(name: name, organization: true, size: 66),
+              const SizedBox(height: 16),
+              Text(
+                name,
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: biographyCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Biography',
-                  border: OutlineInputBorder(),
+              const SizedBox(height: 16),
+              Text(
+                '${widget.state.members.length} members',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  color: Color(0xFFAAB2C4),
+                  fontSize: 16,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 18),
+              Text(
+                description,
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                ),
+              ),
+              if (organization?.biography case final String biography
+                  when biography.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(biography, style: const TextStyle(color: muted)),
+              ],
+              if (organization?.canManage == true)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton(
+                    onPressed: () => _editOrganizationDetails(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: purple,
+                      side: BorderSide(color: purple),
+                    ),
+                    child: const Text(
+                      'Edit Profile',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        _organizationAnnouncements(context),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => setState(() => browsingOrganizations = true),
+              icon: const Icon(Icons.explore_outlined, size: 18),
+              label: const Text('Browse organizations'),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Column(
+            children: [
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: busy ? null : () async {
-                        final picked = await DeviceMedia.pick(photo: true);
-                        if (!dialogContext.mounted) return;
-                        setState(() => image = picked);
-                      },
-                      icon: const Icon(Icons.image),
-                      label: const Text('Image', style: TextStyle(fontSize: 12)),
+                    child: _OrganizationTab(
+                      label: 'Posts',
+                      selected: !members,
+                      onTap: () => setState(() => members = false),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: busy ? null : () async {
-                        final picked = await DeviceMedia.pick(photo: true);
-                        if (!dialogContext.mounted) return;
-                        setState(() => banner = picked);
-                      },
-                      icon: const Icon(Icons.image),
-                      label: const Text('Banner', style: TextStyle(fontSize: 12)),
+                    child: _OrganizationTab(
+                      label: 'Members',
+                      selected: members,
+                      onTap: () => setState(() => members = true),
                     ),
                   ),
                 ],
               ),
+              if (!members && name.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton.icon(
+                    onPressed: () => composePost(context, widget.state),
+                    icon: const Icon(Icons.add, size: 20),
+                    label: const Text('Post'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: purple,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: busy ? null : () async {
-              setState(() => busy = true);
-              final error = await api.updateOrganization(
-                description: descriptionCtrl.text.trim().isEmpty ? null : descriptionCtrl.text.trim(),
-                biography: biographyCtrl.text.trim().isEmpty ? null : biographyCtrl.text.trim(),
-                imagePath: image?.path,
-                bannerPath: banner?.path,
-              );
-              setState(() => busy = false);
-              if (!dialogContext.mounted) return;
-              if (error == null) {
-                Navigator.pop(dialogContext);
-                widget.state.load();
-                if (context.mounted) notice(context, 'Organization details saved.');
-              } else {
-                notice(dialogContext, 'Unable to save: $error');
-              }
-            },
-            child: const Text('Save'),
+        const Divider(height: 1, color: border),
+        if (members) ...[
+          const SizedBox(height: 20),
+          for (final member in widget.state.members)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 14,
+                horizontal: 25,
+              ),
+              leading: Avatar(
+                name: member.name,
+                imageUrl: member.avatar,
+                size: 40,
+              ),
+              title: Text(
+                member.name,
+                style: const TextStyle(fontFamily: 'Roboto', fontSize: 14),
+              ),
+              subtitle: Text(
+                member.role,
+                style: const TextStyle(
+                  fontFamily: 'Roboto',
+                  color: muted,
+                  fontSize: 12,
+                ),
+              ),
+              trailing: IconButton(
+                tooltip: 'View member',
+                icon: const Icon(
+                  Icons.visibility_outlined,
+                  color: muted,
+                  size: 24,
+                ),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                    title: Text(member.name),
+                    content: Text(
+                      '${member.role}\n${widget.state.profile?.organization ?? ''}${member.moderator ? '\nModerator' : ''}',
+                    ),
+                    actions: [
+                      if (widget.state.president)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(dialog);
+                            manageMembers(context, widget.state);
+                          },
+                          child: const Text('Manage members'),
+                        ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ] else ...[
+          const SizedBox(height: 14),
+          if ((organization?.achievements ?? const <Achievement>[]).isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(10, 0, 12, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Member achievements',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          for (final achievement
+              in organization?.achievements ?? const <Achievement>[])
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 12, 10),
+              child: PostCard(
+                post: achievement.socialPost,
+                state: widget.state,
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(10, 0, 12, 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Organization posts',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
+          if (widget.state.postsError != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 12, 10),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.state.postsError!,
+                      style: const TextStyle(color: muted),
+                    ),
+                    TextButton.icon(
+                      onPressed: widget.state.refreshPosts,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (widget.state.posts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(10, 0, 12, 10),
+              child: AppCard(
+                child: Text(
+                  'No organization posts yet.',
+                  style: TextStyle(color: muted),
+                ),
+              ),
+            )
+          else
+            for (final post in widget.state.posts)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 12, 10),
+                child: PostCard(post: post, state: widget.state),
+              ),
         ],
+      ],
+    );
+  }
+
+  Widget _organizationAnnouncements(BuildContext context) {
+    final announcements = widget.state.remoteAnnouncements
+        .where((item) => item.unit == 'leadership' || item.unit == 'all')
+        .toList();
+    final error = widget.state.announcementsError;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        radius: 18,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.campaign_outlined, color: purple, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Organization Announcements',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (error != null)
+              Text(error, style: const TextStyle(color: muted, fontSize: 12))
+            else if (announcements.isEmpty)
+              const Text(
+                'There are no current organization announcements.',
+                style: TextStyle(color: muted, fontSize: 12),
+              )
+            else
+              for (var index = 0; index < announcements.length; index++) ...[
+                if (index > 0) const Divider(height: 20, color: border),
+                Text(
+                  announcements[index].title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (announcements[index].publishedAt case final publishedAt?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      MaterialLocalizations.of(context)
+                          .formatMediumDate(publishedAt.toLocal()),
+                      style: const TextStyle(color: muted, fontSize: 10),
+                    ),
+                  ),
+                if (announcements[index].body.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      announcements[index].body,
+                      style: const TextStyle(
+                        color: Color(0xFFD6DCEA),
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+              ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _organizationBrowser(BuildContext context, UserProfile? profile) {
+    final selected = selectedBrowseOrganization;
+    final organizations = widget.state.remoteOrganizations;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+      children: [
+        Row(
+          children: [
+            if (selected != null)
+              TextButton.icon(
+                onPressed: () =>
+                    setState(() => selectedBrowseOrganization = null),
+                icon: const Icon(Icons.arrow_back, size: 18),
+                label: const Text('Organizations'),
+              )
+            else if (profile?.organization?.isNotEmpty == true)
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  browsingOrganizations = false;
+                  selectedBrowseOrganization = null;
+                }),
+                icon: const Icon(Icons.arrow_back, size: 18),
+                label: const Text('My organization'),
+              ),
+            Expanded(
+              child: Text(
+                selected?.name ?? 'Organizations',
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (selected case final organization?) ...[
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            radius: 18,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  organization.description ?? 'Student organization',
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${organization.memberCount} members',
+                  style: const TextStyle(color: muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (browsePostsLoading)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (browsePostsError != null)
+            AppCard(
+              child: Column(
+                children: [
+                  Text(
+                    browsePostsError!,
+                    style: const TextStyle(color: muted),
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openOrganizationPosts(organization),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          else if (browsePosts.isEmpty)
+            const AppCard(
+              child: Text(
+                'This organization has not shared any posts yet.',
+                style: TextStyle(color: muted),
+              ),
+            )
+          else
+            for (final post in browsePosts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: PostCard(post: post, state: widget.state),
+              ),
+        ] else ...[
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            radius: 18,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Browse organization posts',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Choose an organization to see its public posts and updates.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                if (profile?.organization?.isEmpty ?? true) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.groups_outlined),
+                      label: const Text('Apply Leadership'),
+                      onPressed: profile == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    LeadershipPage(profile: profile),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (organizations.isEmpty)
+            const AppCard(
+              child: Text(
+                'No organizations are currently published.',
+                style: TextStyle(color: muted),
+              ),
+            )
+          else
+            for (final organization in organizations)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AppCard(
+                  padding: const EdgeInsets.all(15),
+                  radius: 18,
+                  child: Row(
+                    children: [
+                      Avatar(
+                        name: organization.name,
+                        organization: true,
+                        size: 44,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              organization.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (organization.description?.isNotEmpty == true)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Text(
+                                  organization.description!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            Text(
+                              '${organization.memberCount} members',
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _openOrganizationPosts(organization),
+                        icon: const Icon(Icons.arrow_forward, size: 16),
+                        label: const Text('View posts'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _openOrganizationPosts(MobileOrganization organization) async {
+    setState(() {
+      selectedBrowseOrganization = organization;
+      browsePostsLoading = true;
+      browsePostsError = null;
+      browsePosts = const [];
+    });
+    final result = await api.posts(organizationId: organization.id);
+    if (!mounted) return;
+    setState(() {
+      browsePostsLoading = false;
+      browsePostsError = result.error;
+      browsePosts = result.ok
+          ? (result.posts ?? const <MobilePost>[])
+                .map(widget.state.postFromMobile)
+                .toList()
+          : const [];
+    });
+  }
+
+  Future<void> _editOrganizationDetails(BuildContext context) async {
+    final state = widget.state;
+    final profile = state.organizationProfile;
+    if (profile?.canManage != true) return;
+    final descriptionCtrl = TextEditingController(text: profile!.description);
+    final biographyCtrl = TextEditingController(text: profile.biography);
+    Attachment? image;
+    Attachment? banner;
+    bool busy = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refresh) => AlertDialog(
+          title: const Text('Edit Organization Profile'),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: descriptionCtrl,
+                    maxLines: 3,
+                    maxLength: 1000,
+                    decoration: const InputDecoration(
+                      labelText: 'Description',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: biographyCtrl,
+                    maxLines: 3,
+                    maxLength: 2000,
+                    decoration: const InputDecoration(
+                      labelText: 'Biography',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  UploadButton(
+                    label: 'Choose logo',
+                    value: image,
+                    imagesOnly: true,
+                    showHint: false,
+                    onChanged: (file) => refresh(() => image = file),
+                  ),
+                  const SizedBox(height: 8),
+                  UploadButton(
+                    label: 'Choose banner',
+                    value: banner,
+                    imagesOnly: true,
+                    showHint: false,
+                    onChanged: (file) => refresh(() => banner = file),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      refresh(() => busy = true);
+                      final error = await api.updateOrganization(
+                        description: descriptionCtrl.text.trim(),
+                        biography: biographyCtrl.text.trim(),
+                        imagePath: image?.path,
+                        bannerPath: banner?.path,
+                      );
+                      if (!dialogContext.mounted) return;
+                      refresh(() => busy = false);
+                      if (error == null) {
+                        Navigator.pop(dialogContext, true);
+                      } else {
+                        notice(dialogContext, 'Unable to save: $error');
+                      }
+                    },
+              child: Text(busy ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    descriptionCtrl.dispose();
+    biographyCtrl.dispose();
+    if (saved == true) {
+      await state.refreshOrganization();
+      if (context.mounted) notice(context, 'Organization profile saved.');
+    }
+  }
+}
+
+class _OrganizationBanner extends StatelessWidget {
+  const _OrganizationBanner();
+
+  @override
+  Widget build(BuildContext context) => const UiArt(
+    'organization-banner',
+    width: double.infinity,
+    height: 142,
+    fit: BoxFit.cover,
+  );
 }
 
 Future<void> composePost(BuildContext context, AppState state) async {
@@ -309,7 +740,9 @@ Future<void> composePost(BuildContext context, AppState state) async {
                 controller: text,
                 minLines: 5,
                 maxLines: 8,
+                maxLength: 2000,
                 decoration: const InputDecoration(
+                  labelText: 'Post *',
                   hintText: 'Share an achievement or update with your organization...',
                 ),
               ),
@@ -320,18 +753,8 @@ Future<void> composePost(BuildContext context, AppState state) async {
                     : () async {
                         refresh(() => busy = true);
                         try {
-                          final file = await DeviceMedia.pick();
+                          final file = await DeviceMedia.pick(imagesOnly: true);
                           if (!sheet.mounted || file == null) return;
-                          if (!RegExp(
-                            r'\.(jpg|jpeg|png)$',
-                            caseSensitive: false,
-                          ).hasMatch(file.name)) {
-                            notice(
-                              sheet,
-                              'Choose a JPG or PNG image for your post.',
-                            );
-                            return;
-                          }
                           refresh(() => image = file);
                         } on PlatformException catch (e) {
                           if (sheet.mounted) {
@@ -345,39 +768,28 @@ Future<void> composePost(BuildContext context, AppState state) async {
                 label: Text(image?.name ?? 'Attach photo'),
               ),
               const SizedBox(height: 14),
-               FilledButton(
-                 onPressed: busy
-                     ? null
-                     : () async {
-                         if (text.text.trim().isEmpty) {
-                           notice(sheet, 'Write something before posting.');
-                           return;
-                         }
-                          busy = true;
-                          final error = await api.createPost(
-                            body: text.text.trim(),
-                            imagePath: image?.path,
-                          );
-                          if (error != null) {
-                            busy = false;
-                            notice(sheet, 'Unable to create post: $error');
-                            return;
-                          }
-                          state.posts.insert(
-                            0,
-                            Post(
-                              state.name,
-                              text.text.trim(),
-                              organization: true,
-                              image: image,
-                              kudos: 0,
-                              commentCount: 0,
-                              comments: const [],
-                            ),
-                          );
-                          state.update();
-                          Navigator.pop(sheet);
-                       },
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        if (text.text.trim().isEmpty) {
+                          notice(sheet, 'Write something before posting.');
+                          return;
+                        }
+                        refresh(() => busy = true);
+                        final error = await api.createPost(
+                          body: text.text.trim(),
+                          imagePath: image?.path,
+                        );
+                        if (!sheet.mounted) return;
+                        if (error != null) {
+                          refresh(() => busy = false);
+                          notice(sheet, 'Unable to create post: $error');
+                          return;
+                        }
+                        Navigator.pop(sheet);
+                        await state.refreshPosts();
+                      },
                 child: const Text('Post'),
               ),
             ],
@@ -402,37 +814,33 @@ class PostCard extends StatelessWidget {
   final AppState state;
   @override
   Widget build(BuildContext context) {
-    final photo = post.imageUrl != null
+    final photo = post.imageUrl?.isNotEmpty == true
         ? Image.network(
-            post.imageUrl!,
+            Uri.parse(apiBaseUrl).resolve(post.imageUrl!).toString(),
             width: double.infinity,
             height: profile ? 181 : 105,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => UiArt(
-              post.artwork ?? (profile ? 'achievement-one' : 'organization-post-one'),
-              width: double.infinity,
-              height: profile ? 181 : 101,
-              fit: BoxFit.cover,
-            ),
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           )
         : post.image != null
-            ? Image.file(
-                File(post.image!.path),
-                width: double.infinity,
-                height: profile ? 181 : 105,
-                fit: BoxFit.cover,
-              )
-            : UiArt(
-                post.artwork ??
-                    (profile ? 'achievement-one' : 'organization-post-one'),
-                width: double.infinity,
-                height: profile
-                    ? 181
-                    : post.artwork == 'organization-post-two'
-                        ? 90
-                        : 101,
-                fit: BoxFit.cover,
-              );
+        ? Image.file(
+            File(post.image!.path),
+            width: double.infinity,
+            height: profile ? 181 : 105,
+            fit: BoxFit.cover,
+          )
+        : post.artwork == null
+        ? null
+        : UiArt(
+            post.artwork!,
+            width: double.infinity,
+            height: profile
+                ? 181
+                : post.artwork == 'organization-post-two'
+                ? 90
+                : 101,
+            fit: BoxFit.cover,
+          );
     return AppCard(
       padding: EdgeInsets.symmetric(
         horizontal: profile ? 16 : 20,
@@ -445,6 +853,7 @@ class PostCard extends StatelessWidget {
             children: [
               Avatar(
                 name: post.author,
+                imageUrl: post.authorAvatar,
                 organization: post.organization,
                 size: 40,
               ),
@@ -462,30 +871,24 @@ class PostCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'January 20, 2026 · ',
-                            style: TextStyle(
-                              fontFamily: 'Roboto',
-                              color: muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        Icon(Icons.public, color: muted, size: 12),
-                      ],
-                    ),
+                    if (post.createdAt case final date?)
+                      Text(
+                        dateLabel(date),
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          if (profile)
+          if (profile && photo != null)
             ClipRRect(borderRadius: BorderRadius.circular(16), child: photo),
-          if (profile) const SizedBox(height: 12),
+          if (profile && photo != null) const SizedBox(height: 12),
+          if (post.title case final String title) ...[
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+          ],
           Text(
             post.text,
             style: TextStyle(
@@ -495,47 +898,51 @@ class PostCard extends StatelessWidget {
               color: const Color(0xFFD1D1D8),
             ),
           ),
-          if (!profile) ...[
+          if (!profile && photo != null) ...[
             const SizedBox(height: 14),
             Center(child: SizedBox(width: 315, child: photo)),
           ],
           const SizedBox(height: 20),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: () {
-                  post.liked = !post.liked;
-                  post.kudos += post.liked ? 1 : -1;
-                  state.update();
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: post.liked ? orange : muted,
-                  backgroundColor: const Color(0xFF10172F),
-                  minimumSize: const Size(48, 48),
+          if (post.canInteract)
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: post.updating
+                      ? null
+                      : () async {
+                          final error = await state.togglePostKudos(post);
+                          if (error != null && context.mounted) {
+                            notice(context, 'Unable to update kudos: $error');
+                          }
+                        },
+                  style: TextButton.styleFrom(
+                    foregroundColor: post.liked ? orange : muted,
+                    backgroundColor: const Color(0xFF10172F),
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: Icon(
+                    post.liked ? Icons.favorite : Icons.favorite_border,
+                    size: 22,
+                  ),
+                  label: Text('Kudos ${post.kudos}'),
                 ),
-                icon: Icon(
-                  post.liked ? Icons.favorite : Icons.favorite_border,
-                  size: 22,
+                TextButton.icon(
+                  onPressed: () => _comments(context),
+                  style: TextButton.styleFrom(
+                    foregroundColor: muted,
+                    backgroundColor: const Color(0xFF10172F),
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: const Icon(Icons.chat_bubble_outline, size: 22),
+                  label: const Text('Comment'),
                 ),
-                label: Text('Kudos ${post.kudos}'),
-              ),
-              TextButton.icon(
-                onPressed: () => _comments(context),
-                style: TextButton.styleFrom(
-                  foregroundColor: muted,
-                  backgroundColor: const Color(0xFF10172F),
-                  minimumSize: const Size(48, 48),
-                ),
-                icon: const Icon(Icons.chat_bubble_outline, size: 22),
-                label: const Text('Comment'),
-              ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 8),
           Text(
-            '${post.commentCount + post.comments.length} comments',
+            '${post.commentCount > post.comments.length ? post.commentCount : post.comments.length} comments',
             style: const TextStyle(fontSize: 12, color: muted),
           ),
         ],
@@ -545,6 +952,16 @@ class PostCard extends StatelessWidget {
 
   Future<void> _comments(BuildContext context) async {
     final text = TextEditingController();
+    var busy = false;
+    List<String> visibleComments() {
+      for (final current in state.posts) {
+        if (current.remoteId == post.remoteId && post.remoteId != null) {
+          return current.comments;
+        }
+      }
+      return post.comments;
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -570,7 +987,7 @@ class PostCard extends StatelessWidget {
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
-                    children: post.comments.isEmpty
+                    children: visibleComments().isEmpty
                         ? [
                             const Padding(
                               padding: EdgeInsets.all(14),
@@ -581,7 +998,7 @@ class PostCard extends StatelessWidget {
                             ),
                           ]
                         : [
-                            for (final comment in post.comments)
+                            for (final comment in visibleComments())
                               ListTile(
                                 leading: const Icon(Icons.chat_bubble_outline),
                                 title: Text(comment),
@@ -591,21 +1008,32 @@ class PostCard extends StatelessWidget {
                 ),
                 TextField(
                   controller: text,
+                  onChanged: (_) => refresh(() {}),
                   decoration: const InputDecoration(
+                    labelText: 'Comment *',
                     hintText: 'Write a comment...',
                   ),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: () {
-                    if (text.text.trim().isEmpty) return;
-                    refresh(() {
-                      post.comments.add(text.text.trim());
-                      text.clear();
-                    });
-                    state.update();
-                  },
-                  child: const Text('Send comment'),
+                  onPressed: busy || text.text.trim().isEmpty
+                      ? null
+                      : () async {
+                          refresh(() => busy = true);
+                          final error = await state.commentOnPost(
+                            post,
+                            text.text.trim(),
+                          );
+                          if (!sheet.mounted) return;
+                          refresh(() => busy = false);
+                          if (error != null) {
+                            notice(sheet, 'Unable to add comment: $error');
+                          } else {
+                            text.clear();
+                            refresh(() {});
+                          }
+                        },
+                  child: Text(busy ? 'Sending…' : 'Send comment'),
                 ),
               ],
             ),
@@ -653,7 +1081,11 @@ void manageMembers(BuildContext context, AppState state) {
                       for (final member in state.members)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: Avatar(name: member.name, size: 36),
+                          leading: Avatar(
+                            name: member.name,
+                            imageUrl: member.avatar,
+                            size: 36,
+                          ),
                           title: Text(
                             member.name,
                             style: const TextStyle(fontSize: 13),
@@ -668,45 +1100,72 @@ void manageMembers(BuildContext context, AppState state) {
                               Switch(
                                 value: member.moderator,
                                 activeThumbColor: orange,
-                                onChanged: (value) {
-                                  member.moderator = value;
-                                  state.update();
-                                },
+                                onChanged:
+                                    member.updating ||
+                                        !member.canChangeModerator
+                                    ? null
+                                    : (value) async {
+                                        final error = await state
+                                            .setMemberModerator(member, value);
+                                        if (error != null && sheet.mounted) {
+                                          notice(
+                                            sheet,
+                                            'Unable to update moderator: $error',
+                                          );
+                                        }
+                                      },
                               ),
-                              if (member != state.members.first)
+                              if (member.canRemove)
                                 IconButton(
                                   tooltip: 'Remove member',
                                   icon: const Icon(
                                     Icons.person_remove_outlined,
                                     size: 19,
                                   ),
-                                  onPressed: () async {
-                                    final remove = await showDialog<bool>(
-                                      context: sheet,
-                                      builder: (dialog) => AlertDialog(
-                                        title: const Text('Remove member?'),
-                                        content: Text(
-                                          'Remove ${member.name} from FunTime in this preview?',
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(dialog, false),
-                                            child: const Text('Cancel'),
-                                          ),
-                                          FilledButton(
-                                            onPressed: () =>
-                                                Navigator.pop(dialog, true),
-                                            child: const Text('Remove'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    if (remove == true && sheet.mounted) {
-                                      state.members.remove(member);
-                                      state.update();
-                                    }
-                                  },
+                                  onPressed: member.updating
+                                      ? null
+                                      : () async {
+                                          final remove = await showDialog<bool>(
+                                            context: sheet,
+                                            builder: (dialog) => AlertDialog(
+                                              title: const Text(
+                                                'Remove member?',
+                                              ),
+                                              content: Text(
+                                                'Remove ${member.name} from this organization?',
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(
+                                                        dialog,
+                                                        false,
+                                                      ),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                FilledButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(
+                                                        dialog,
+                                                        true,
+                                                      ),
+                                                  child: const Text('Remove'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (remove == true && sheet.mounted) {
+                                            final error = await state
+                                                .removeMember(member);
+                                            if (error != null &&
+                                                sheet.mounted) {
+                                              notice(
+                                                sheet,
+                                                'Unable to remove member: $error',
+                                              );
+                                            }
+                                          }
+                                        },
                                 ),
                             ],
                           ),
